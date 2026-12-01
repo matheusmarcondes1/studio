@@ -110,12 +110,14 @@ D.fotos = [
   foto('lgkareDEqKg', 'Pipeta enchendo microtubos', 'laboratorio', ['pipeta', 'amostras'], { busca: 'pipette', autor: 'Nathan Rimoux' }),
   foto('CjgwW0VR3d0', 'Quarto de hospital com leito e monitor', 'hospital', ['monitor', 'hospital'], { busca: 'patient monitor' }),
   foto('Im_cQ6hQo10', 'Pessoas programando em monitores', 'equipe', ['equipe', 'código'],
-    { status: 'aprovada', manual: true, imagem: PIXEL('#0B4F48'), autor: 'Compagnons', enquadramento: 'feed', paleta: 'impulso', decidida_em: '2026-11-02T12:00:00Z', largura: 1080, altura: 1350 }),
+    { status: 'aprovada', manual: true, imagem: 'https://images.unsplash.com/photo-1', autor: 'Compagnons', enquadramento: 'feed', paleta: 'impulso', decidida_em: '2026-11-02T12:00:00Z', largura: 1080, altura: 1350 }),
   foto('0lrJo37r6Nk', 'Monitor com sinais vitais em verde', 'hospital', ['monitor', 'sinais vitais', 'UTI'],
-    { status: 'aprovada', manual: true, imagem: PIXEL('#00352F'), autor: 'Jair Lázaro', decidida_em: '2026-11-02T11:00:00Z', largura: 1080, altura: 1350 }),
+    { status: 'aprovada', manual: true, imagem: 'https://images.unsplash.com/photo-2', autor: 'Jair Lázaro', decidida_em: '2026-11-02T11:00:00Z', largura: 1080, altura: 1350 }),
   foto('cK0hjNSgnS4', 'Pesquisadora ao microscópio de dissecção', 'laboratorio', ['microscópio', 'laboratório'],
     { status: 'aprovada', manual: true, autor: 'NIAID', decidida_em: '2026-11-02T10:00:00Z' }),
   foto('pfAnqlk3Oiw', 'Corredor vazio entre paredes brancas', 'hospital', ['corredor'], { status: 'descartada', manual: true })];
+/* o teste de artes prontas (o de studio-artes do SOMA): a POST-3 com a peça do criador */
+if (T().p3peca) D.studio_publicacoes[2].peca = { modelo: 'na_midia', laminas: [{ layout: 'midia', campos: {} }] };
 window.__stubDados = D;
 
 /* ---------------- tabelas ----------------
@@ -211,7 +213,7 @@ const RPCS = {
       legenda: x.legenda, criado_em: agora(), criado_por: conta().registro });
     Object.entries(p).forEach(([k, v]) => { if (k !== 'id') x[k] = v === '' ? null : v; });
     if (conteudo){ x.versao++; if (x.status === 'pronta'){ x.status = 'aprovacao'; x.enviado_por = conta().registro; } }
-    if (x.status === 'ideia' && (p.peca || p.imagens?.length)) x.status = 'producao';
+    if (x.status === 'ideia' && p.peca) x.status = 'producao';
     return r({ status: 'ok', id: x.id, codigo: x.codigo, versao: x.versao, situacao: x.status });
   },
   studio_mover: (args) => {
@@ -304,13 +306,13 @@ export function createClient(){
     storage: {
       from(bucket){
         return {
-          upload: async (caminho, arquivo, op) => { anota('__uploads', { bucket, caminho, tipo: op?.contentType || arquivo?.type, tamanho: arquivo?.size });
+          upload: async (caminho, arquivo, op) => { anota('__uploads', { bucket, caminho, nome: arquivo?.name, op, tipo: op?.contentType || arquivo?.type, tamanho: arquivo?.size });
             return { data: { path: caminho }, error: null }; },
           createSignedUrl: async (caminho) => { anota('__baixados', { bucket, caminho });
             return { data: { signedUrl: PIXEL('#00594F') }, error: null }; },
           createSignedUrls: async (caminhos) => ({ data: caminhos.map(c => ({ path: c, signedUrl: PIXEL('#00594F') })), error: null }),
           getPublicUrl: (caminho) => ({ data: { publicUrl: 'https://exemplo.supabase.co/storage/v1/object/public/' + bucket + '/' + caminho } }),
-          remove: async (caminhos) => { caminhos.forEach(c => anota('__removidos', { bucket, caminho: c })); return { data: [], error: null }; },
+          remove: async (caminhos) => { caminhos.forEach(c => { anota('__removidos', c); anota('__removidosB', { bucket, caminho: c }); }); return { data: [], error: null }; },
           download: async () => ({ data: new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' }), error: null }),
           list: async () => ({ data: [], error: null })
         };
