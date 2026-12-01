@@ -4,4 +4,14 @@
    acesso a uma tela baixa o código dela. */
 import { registrarTela } from '../nucleo/casca';
 
+registrarTela('', { secao: '', desenha: async () => (await import('./inicio')).telaInicio() });
+registrarTela('publicados', { secao: 'publicados', desenha: async () => (await import('./publicados')).telaPublicados() });
+registrarTela('analytics', { secao: 'analytics', desenha: async () => (await import('./analytics')).telaAnalytics() });
+registrarTela('feed', { secao: 'feed', desenha: async () => (await import('./feed')).telaFeed() });
 registrarTela('versoes', { secao: 'versoes', desenha: async () => (await import('./versoes')).telaVersoes() });
+
+/* a aba Integrações mora nas configurações do legado (mod-studio): ele
+   chama esta, que baixa o módulo na hora */
+Object.assign(window, {
+  abrirIntegracoes: async (el: HTMLElement) => (await import('./integracoes')).cfgIntegracoes(el)
+});

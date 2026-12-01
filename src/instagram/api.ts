@@ -1,0 +1,86 @@
+/* ============================================================
+   INSTAGRAM · o que as telas pedem ao banco e à Edge Function
+   As leituras são funções do banco (studio_ig_painel, _publicados,
+   _analytics), com a regra de quem entra no Studio. As ações (conectar,
+   sincronizar, testar, publicar…) passam pela Edge Function
+   studio-instagram, que é quem tem o token (no Vault).
+   ============================================================ */
+import { sb } from '../nucleo/estado';
+
+export interface Integracao {
+  conectada?: boolean; caminho?: string; usuario?: string | null; nome?: string | null; foto?: string | null;
+  conta_id?: string | null; seguidores?: number | null; publicacoes?: number | null; token_expira_em?: string | null;
+  ultima_sincronizacao?: string | null; ultimo_erro?: string | null; ultimo_erro_em?: string | null;
+  conectado_em?: string | null; conectado_por?: string | null;
+}
+export interface Totais { alcance?: number | null; visualizacoes?: number | null; contas_engajadas?: number | null; interacoes?: number | null }
+export interface Post {
+  media_id: string; tipo?: string; produto?: string; link?: string; legenda?: string | null; publicado_em?: string;
+  miniatura?: string | null; media_url?: string | null; alcance?: number | null; visualizacoes?: number | null;
+  interacoes?: number | null; salvos?: number | null; compartilhamentos?: number | null; curtidas_ult?: number | null;
+  comentarios_ult?: number | null; tempo_medio_ms?: number | null; metricas_em?: string | null;
+  codigo?: string | null; titulo_studio?: string | null; pilar?: string | null; categoria?: string | null; formato?: string | null;
+  publicacao_id?: string | null; vinculo?: string | null;
+}
+export interface Painel {
+  status: string; integracao: Integracao | null;
+  periodo: { dias: number; de: string; ate: string };
+  totais: Totais | null; anterior: Totais | null;
+  seguidores: { atual: number | null; novos: number | null; deixaram: number | null; variacao: number | null };
+  serie: { dia: string; alcance: number | null; visualizacoes: number | null; interacoes: number | null; seguidores: number | null; novos: number | null }[];
+  ultimo_post: Post | null;
+}
+export interface Grupo { rotulo: string; posts: number; alcance_medio: number | null; interacoes_medias: number | null;
+  salvos_medios: number | null; compartilhamentos_medios: number | null; engajamento: number | null }
+export interface Analytics {
+  status: string; desde: string; posts: number;
+  por_pilar: Grupo[]; por_formato: Grupo[]; por_dia: Grupo[]; por_hora: Grupo[];
+  melhores: (Post & { link?: string })[];
+  seguidores: { dia: string; seguidores: number | null; novos: number | null }[];
+  publico: Record<string, Record<string, number>>;
+}
+
+export class ErroStudio extends Error { constructor(msg: string, public status?: string) { super(msg); } }
+
+async function lerRpc<T>(nome: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await sb.rpc(nome, args);
+  if (error){
+    if (/does not exist|42883|PGRST202/.test(error.message || '') || error.code === '42883')
+      throw new ErroStudio('Falta aplicar a migração db/studio-1.1.0_instagram.sql no banco.', 'sem_migracao');
+    throw new ErroStudio(error.message);
+  }
+  if (data?.status && data.status !== 'ok') throw new ErroStudio(data.status === 'sem_permissao' ? 'Sem permissão.' : data.status, data.status);
+  return data as T;
+}
+export const lerPainel = (dias: number) => lerRpc<Painel>('studio_ig_painel', { p_dias: dias });
+export const lerPublicados = (limite = 120) => lerRpc<{ status: string; posts: Post[] }>('studio_ig_publicados', { p_limite: limite });
+export const lerAnalytics = (dias: number) => lerRpc<Analytics>('studio_ig_analytics', { p_dias: dias });
+export const vincular = (media: string, publicacao: string | null) => lerRpc<{ status: string }>('studio_ig_vincular', { p_media: media, p_publicacao: publicacao });
+
+/* A Edge Function: o motivo real do erro vem no corpo da resposta */
+const MOTIVOS: Record<string, string> = {
+  sem_sessao: 'A sessão expirou. Entre de novo.',
+  sem_permissao: 'Sem permissão para isso.',
+  nao_conectada: 'O Instagram ainda não está conectado (Configurações › Integrações).',
+  token_invalido: 'A Meta não aceitou o token.',
+  ocupada: 'Já tem uma coleta rodando. Espere um minuto.',
+  invalido: 'Confira os campos.',
+  indisponivel: 'Esta ação ainda não está publicada na Edge Function.'
+};
+export async function chamar<T = Record<string, unknown>>(acao: string, corpo: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await sb.functions.invoke('studio-instagram', { body: { acao, ...corpo } });
+  if (error){
+    let det: { status?: string; detalhe?: string } = {};
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') det = await ctx.json().catch(() => ({}));
+    if (!det.status && /Failed to send|fetch/i.test(error.message || ''))
+      throw new ErroStudio('A Edge Function studio-instagram não respondeu. Ela já foi publicada no Supabase?', 'sem_funcao');
+    if ((ctx as Response | undefined)?.status === 404 && !det.status)
+      throw new ErroStudio('A Edge Function studio-instagram ainda não foi publicada no Supabase.', 'sem_funcao');
+    throw new ErroStudio(MOTIVOS[det.status || ''] || det.detalhe || error.message, det.status);
+  }
+  const d = data as { status?: string; detalhe?: string };
+  if (d?.status && !['ok', 'agendada', 'publicada', 'ensaio'].includes(d.status))
+    throw new ErroStudio((MOTIVOS[d.status] || d.status) + (d.detalhe ? ' ' + d.detalhe : ''), d.status);
+  return data as T;
+}

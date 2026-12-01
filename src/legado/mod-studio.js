@@ -868,7 +868,8 @@ async function stArtesSalvar(mandar){
    ============================================================ */
 /* A imprensa do site saiu do Studio com a 1.0.0: mora no painel do Site,
    no SOMA (Administração › Site), com a mesma tabela (site_imprensa). */
-const ST_ABAS_CONFIG = [['acesso', 'Acesso e aprovação'], ['contas', 'Contas e integrações'], ['recursos', 'Recursos de imagem']];
+/* Integrações (1.1.0): a conta do Instagram, desenhada por src/telas/integracoes.ts */
+const ST_ABAS_CONFIG = [['acesso', 'Acesso e aprovação'], ['contas', 'Contas da equipe'], ['integracoes', 'Integrações'], ['recursos', 'Recursos de imagem']];
 const stGestor = () => podeAprovarStudio();
 async function stConfig(aba){
   if (!ST_ABAS_CONFIG.some(a => a[0] === aba)) aba = 'acesso';
@@ -878,6 +879,7 @@ async function stConfig(aba){
     <div id="st-cfg"><div class="carregando"><span class="spin"></span></div></div>`;
   if (aba === 'acesso') return stCfgAcesso();
   if (aba === 'contas') return stCfgContas();
+  if (aba === 'integracoes') return abrirIntegracoes($('#st-cfg'));
   return stCfgRecursos();
 }
 
