@@ -23,6 +23,8 @@ Object.assign(window, {
   /* as versões e os comentários na arte (1.4.0), na página da publicação */
   painelRevisao: async (pub: Parameters<typeof import('./revisao').painelRevisao>[0], el: HTMLElement) =>
     (await import('./revisao')).painelRevisao(pub, el),
+  /* o kit para montar o vídeo (1.6.0), na página da publicação */
+  painelKit: async (pub: Parameters<typeof import('../exportar/kit').painelKit>[0], el: HTMLElement) => (await import('../exportar/kit')).painelKit(pub, el),
   /* editar fora (1.5.0): o Figma e o Canva, na página da publicação */
   painelFora: async (pub: Parameters<typeof import('./fora').painelFora>[0], el: HTMLElement) => (await import('./fora')).painelFora(pub, el),
   /* editar fora (1.5.0): o SVG de cada lâmina e o pacote para editar */

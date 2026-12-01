@@ -2,7 +2,9 @@
 
 A Edge Function do Studio que fala com a API da Meta: conecta a conta do
 Instagram (o token vai para o Vault), coleta os números e, desde a 1.2.0,
-publica o que foi aprovado na hora marcada. O que cada ação faz e quem pode
+publica o que foi aprovado na hora marcada. Desde a 1.5.0, fala também com
+o Figma: conecta o token pessoal (no Vault) e puxa a arte de um frame
+(`figma_estado`, `figma_conectar`, `figma_desconectar`, `figma_puxar`). O que cada ação faz e quem pode
 chamar está no cabeçalho de `index.ts`.
 
 ## Publicar
@@ -18,8 +20,8 @@ nome `studio-instagram`. Deixe a verificação de JWT ligada: a tela manda o JWT
 de quem está logado, e o relógio do banco manda o da service role (a v32 sabe
 assinar um) junto com a senha `x-studio-cron`.
 
-Antes: as migrações `db/studio-1.1.0_instagram.sql` e
-`db/studio-1.2.0_publicacao_auto.sql`. Variável opcional: `IG_GRAPH_VERSAO`
+Antes: as migrações `db/studio-1.1.0_instagram.sql`,
+`db/studio-1.2.0_publicacao_auto.sql` e `db/studio-1.5.0_editar_fora.sql`. Variável opcional: `IG_GRAPH_VERSAO`
 (padrão `v26.0`).
 
 ## O relógio
@@ -40,6 +42,7 @@ select acao, origem, inicio, status, detalhe from studio_ig_execucoes order by i
 
 ## Testar
 
-`npm run test:unidade` (na raiz do Studio) roda `testes/unidade/instagram.test.ts`:
-a lógica pura e a função inteira, com a Meta e o banco de mentira. A leitura de
+`npm run test:unidade` (na raiz do Studio) roda `testes/unidade/instagram.test.ts`
+e `testes/unidade/figma.test.ts`: a lógica pura e a função inteira, com a Meta,
+o Figma, o Storage e o banco de mentira. A leitura de
 verdade, com o token, é `scripts/ensaio-instagram.mjs` (só lê).

@@ -12,6 +12,25 @@ Este plano vem do levantamento de 1º/12/2026: o código do Studio em `membro`
 a `2.28.0`), o manual em `brand`, o vídeo de referência de um "Studio Criativo"
 e a documentação atual das APIs.
 
+
+## Onde estamos (1º/12/2026)
+
+As oito fases do plano estão no código, no branch `claude/epic-goldberg-62h1dl`,
+com os testes passando (de banco, de unidade e de navegador). Nada foi para o
+ar: falta o que só a equipe faz (as migrações no banco, a Edge Function, o DNS,
+o app da Meta, o token do Figma).
+
+| Fase | Versão | No código | Fica para depois |
+|---|---|---|---|
+| 0 | | O repositório, o build, o CI, o roteiro do app da Meta (`docs/meta-app.md`) e o ensaio do token (`scripts/ensaio-instagram.mjs`) | O DNS, o app da Meta, a conta de teste |
+| 1 | 1.0.0 | O Studio fora do SOMA; o SOMA 2.32.0 aponta para cá | |
+| 2 | 1.1.0 | O Instagram conectado, o início, publicados, analytics, a prévia do feed | |
+| 3 | 1.2.0 | A publicação automática do aprovado, o ensaio, a chave geral, o JPEG de publicação, o Reels | Acompanhar a primeira publicação real |
+| 4 | 1.3.0 | A galeria, os tipos novos, as fotos da equipe com o consentimento, as coleções, as favoritas, os usos, a busca no Pexels, no Pixabay e no Iconify | |
+| 5 | 1.4.0 | 18 modelos e 8 leiautes novos (as máscaras do manual, o banner do LinkedIn), as versões, o comentário no ponto, a edição direta no slide | |
+| 6 | 1.5.0 | O SVG de cada lâmina com o texto como texto, o pacote para editar, Puxar do Figma, a volta do Canva | O PDF vetorial (pede as fontes da marca embutidas no PDF); a API do Canva e o plugin do Figma (backlog) |
+| 7 | 1.6.0 | O kit de vídeo (a capa, as cartelas, as barras, o encerramento, o sting, o banco, a legenda .srt, o roteiro, os créditos) | As animações em vídeo transparente (backlog) |
+
 ---
 
 ## 1. Decisões

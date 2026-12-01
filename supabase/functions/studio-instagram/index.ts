@@ -5,7 +5,8 @@
    A conta do Instagram da equipe, pela API oficial da Meta: conectar
    (o token vai para o Vault), ler os números (a conta, os posts, o
    público) e, desde a 1.2.0, publicar o que foi aprovado, na hora
-   marcada.
+   marcada. Desde a 1.5.0, também o Figma: o token pessoal no Vault e
+   "Puxar do Figma" (PARTE 4).
 
    Chamadas aceitas (POST, corpo JSON, { "acao": … }):
      estado        o estado da conta conectada            quem entra no Studio
@@ -15,6 +16,10 @@
      sincronizar   { escopo: tudo | diario | recentes }   a gestão, ou o relógio
      renovar       renova o token de 60 dias              admin, ou o relógio
      publicar      { publicacao_id?, ensaio? }            a gestão, ou o relógio (1.2.0)
+     figma_estado  o Figma conectado ou não                quem entra no Studio (1.5.0)
+     figma_conectar { token }                              admin
+     figma_desconectar                                     admin
+     figma_puxar   { publicacao_id }: a arte do frame      quem entra no Studio
 
    Quem chama: o relógio do banco (pg_cron → pg_net) manda o cabeçalho
    x-studio-cron com a senha do Vault (studio_cron_token); a tela manda

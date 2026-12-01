@@ -291,3 +291,13 @@
 /* no celular, os painéis novos não passam da largura da coluna */
 .fo-painel,.rv-painel{grid-template-columns:minmax(0,1fr);min-width:0}
 .fo-linha input{width:100%}
+
+/* ---- o kit para montar o vídeo (1.6.0) ---- */
+.kt-painel{padding:16px 18px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr);min-width:0}
+.kt-painel h3{display:flex;gap:8px;align-items:center;margin:0}
+:is(.kt-painel,.kt-lista) .ic{width:16px;height:16px;flex:none;vertical-align:-3px}
+.kt-linha{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kt-banco{display:grid;gap:6px;justify-items:start}
+.kt-banco .chip{display:inline-flex;gap:4px;align-items:center}
+.kt-lista{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;max-height:55vh;overflow:auto}
+.kt-lista label{align-items:center}

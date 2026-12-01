@@ -7,6 +7,12 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.6.0', data: 'dezembro de 2026', titulo: 'O kit para montar vídeos', itens: [
+    'Nas publicações de Reels e de vídeo, o painel <b>O kit para montar o vídeo</b>: o roteiro (um take por linha, “título — fala”), as barras de nome, os vídeos e a trilha escolhidos no banco, a orientação e o tema.',
+    '<b>Baixar o kit</b>: um ZIP com a capa, a cartela de cada take, as barras de nome em PNG transparente, a tela de encerramento, o sting da marca na orientação certa, os vídeos e a trilha do banco, a legenda em <code>.srt</code> (o tempo estimado pela fala), o roteiro, os créditos e as licenças, e um LEIAME com a ordem de montagem.',
+    'O que o navegador não conseguir baixar (um banco que não deixa) fica listado no LEIAME, com o endereço.',
+    'Precisa da migração <code>db/studio-1.6.0_kit_video.sql</code>.'
+  ] },
   { versao: '1.5.0', data: 'dezembro de 2026', titulo: 'Editar fora: Figma, Canva e o pacote aberto', itens: [
     'No criador, Baixar › <b>SVG</b>: cada lâmina em vetor, com o <b>texto como texto</b> (a fonte, o peso, o espaçamento) e as fotos embutidas. No Figma, no Illustrator ou no Inkscape, dá para editar.',
     'Baixar › <b>Pacote para editar</b>: um ZIP com os SVGs, os PNGs, o PDF, as fotos originais com o crédito, as logos do manual em SVG, a legenda e um LEIAME com as cores da peça, as fontes e o caminho de volta para o Studio.',

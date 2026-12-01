@@ -313,3 +313,13 @@ RPCS_EXTRA.studio_figma_vincular = ({ p_id, p_link }) => {
   const p = pubDe(p_id); if (!p) return r({ status: 'nao_encontrada' });
   p.figma = v; return r({ status: 'ok', figma: v });
 };
+
+/* ================= 1.6.0: o kit de vídeo ================= */
+RPCS_EXTRA.studio_kit_salvar = ({ p_id, p_kit }) => {
+  if (!conta().pode.acessar) return r({ status: 'sem_permissao' });
+  const p = pubDe(p_id); if (!p) return r({ status: 'nao_encontrada' });
+  if (p_kit && !['9x16', '16x9'].includes(p_kit.orientacao || '9x16')) return r({ status: 'invalido', campo: 'orientacao' });
+  if (p_kit && (p_kit.banco || []).some(id => !D.fotos.some(f => f.id === id && f.status === 'aprovada'))) return r({ status: 'invalido', campo: 'banco' });
+  p.kit = p_kit ? { roteiro: p_kit.roteiro || '', pessoas: p_kit.pessoas || '', banco: p_kit.banco || [], orientacao: p_kit.orientacao || '9x16', tema: p_kit.tema || null } : null;
+  return r({ status: 'ok' });
+};

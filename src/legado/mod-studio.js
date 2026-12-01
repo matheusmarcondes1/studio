@@ -595,6 +595,7 @@ async function stPublicacao(cod){
                 <button class="btn ghost mini" onclick="stModalArtes('${pub.id}')">${ic('subir')} Subir artes prontas</button></div></div>`}</div>
         </section>
         ${pub.formato === 'texto' ? '' : '<section class="card rv-painel" id="rv-painel"></section><section class="card fo-painel" id="fo-painel"></section>'}
+        ${['reels', 'video', 'peca_video'].includes(pub.formato) ? '<section class="card kt-painel" id="kt-painel"></section>' : ''}
         <section class="card st-aprov">${stAprovHTML(pub, validas, aprov)}</section>
         ${(pub.redes || []).includes('instagram') && pub.formato !== 'texto' ? '<section class="card ig-pub" id="ig-pub"></section>' : ''}
         ${redesComo.length || pub.colaboradores || pub.notas ? `<section class="card st-como"><h3>Para quem for publicar</h3>
@@ -621,6 +622,8 @@ async function stPublicacao(cod){
   if ($('#rv-painel')) arte.then(() => painelRevisao(pub, $('#rv-painel'))).catch(e => console.error(e));
   /* editar fora: o Figma e o Canva (1.5.0) */
   if ($('#fo-painel')) painelFora(pub, $('#fo-painel'));
+  /* o kit para montar o vídeo (1.6.0) */
+  if ($('#kt-painel')) painelKit(pub, $('#kt-painel')).catch(e => console.error(e));
   /* a publicação automática no Instagram (1.2.0) */
   if ($('#ig-pub')) painelPublicacaoIG(pub, $('#ig-pub'));
 }

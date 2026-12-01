@@ -31,13 +31,17 @@ Os testes de navegador geram um build à parte (`vite build --mode teste`, em
 | `src/nucleo/soma.js` | Cópia fiel das utilidades da casca do SOMA que o legado usa |
 | `src/nucleo/global.ts` | Expõe em `window` o que o legado chama pelo nome |
 | `src/legado/` | `mod-studio.js`, `mod-criador.js`, `mod-fotos.js`: vieram do SOMA quase intactos, como scripts clássicos (os `onclick` dependem de escopo global) |
-| `src/telas/` | As telas novas, em TypeScript |
+| `src/telas/` | As telas novas, em TypeScript (o início, publicados, analytics, feed, integrações, o banco de imagens, a revisão, editar fora) |
+| `src/exportar/` | O SVG de cada lâmina (um contexto que imita o do canvas), o pacote para editar e o kit de vídeo |
+| `src/instagram/` | A conversa com a Edge Function e o JPEG de publicação |
 | `src/estilos/` | `soma-base.css` (as seções do `soma.css` de que o Studio precisa) e `studio.css` (o estilo novo) |
 | `public/ds/` | O design system, copiado do brand (`brand/scripts/distribuir.mjs`). Não edite aqui |
 | `public/marcas/` | As logos que o criador desenha no canvas |
 | `db/` | As migrações do Studio (`studio-<versão>_<assunto>.sql`), aplicadas no mesmo banco e registradas em `public.migracoes` |
-| `supabase/functions/` | As Edge Functions do Studio |
-| `testes/` | Os testes de navegador (Playwright) e o Supabase falso |
+| `supabase/functions/` | A Edge Function do Studio (`studio-instagram`: o Instagram e o Figma) |
+| `testes/` | Os testes de navegador (Playwright), o Supabase falso, os de unidade (`testes/unidade/`, vitest) |
+| `db/testes/` | Os testes de banco (`bash db/testes/rodar.sh`, num PostgreSQL 16 local com a base do SOMA) |
+| `docs/` | O passo a passo do app da Meta e do token do Figma |
 
 ## Rotas
 
@@ -49,11 +53,32 @@ redireciona os endereços antigos (`#/studio/POST-14` → `#/POST-14`).
 | `#/` | Início |
 | `#/quadro`, `#/calendario`, `#/ideias` | O planejamento |
 | `#/criar[/<modelo>]`, `#/modelos` | O criador |
-| `#/banco` | O banco de imagens |
+| `#/banco`, `#/banco/avaliar` | O banco de imagens: a galeria e a avaliação |
 | `#/POST-14`, `#/POST-14/arte` | Uma publicação, e a arte dela no criador |
 | `#/publicados`, `#/analytics`, `#/feed` | O desempenho no Instagram |
 | `#/config[/<aba>]` | Acesso e aprovação, contas, integrações, recursos |
 | `#/versoes` | As notas de versão |
+
+## As versões e as migrações
+
+As notas de cada versão estão em `src/versoes.ts` (e na tela `#/versoes`). Cada
+versão que mexe no banco tem a sua migração, para aplicar **nesta ordem**, no
+SQL Editor do Supabase (cada uma é segura para rodar de novo):
+
+| Versão | Migração | O que traz |
+|---|---|---|
+| 1.0.0 | (nenhuma) | O Studio fora do SOMA |
+| 1.1.0 | `db/studio-1.1.0_instagram.sql` | O Instagram conectado e os números |
+| 1.2.0 | `db/studio-1.2.0_publicacao_auto.sql` | A publicação automática do que foi aprovado |
+| 1.3.0 | `db/studio-1.3.0_banco.sql` | O banco de imagens maior e mais visual |
+| 1.4.0 | `db/studio-1.4.0_revisao.sql` | As versões navegáveis e o comentário no ponto |
+| 1.5.0 | `db/studio-1.5.0_editar_fora.sql` | O Figma (o link do frame, o token no Vault) |
+| 1.6.0 | `db/studio-1.6.0_kit_video.sql` | O kit para montar vídeos |
+
+A Edge Function `studio-instagram` (`supabase/functions/studio-instagram/`)
+acompanha a 1.1.0, a 1.2.0 e a 1.5.0: publique de novo depois de aplicar as
+migrações. O passo a passo do app da Meta está em [`docs/meta-app.md`](docs/meta-app.md);
+o do token do Figma, em [`docs/figma.md`](docs/figma.md).
 
 ## Publicar
 
