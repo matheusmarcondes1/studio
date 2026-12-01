@@ -1,0 +1,15 @@
+/* ============================================================
+   STUDIO · o estilo novo, que não veio do SOMA
+   Só tokens do design system (ds/tokens.css): nada de cor literal
+   fora de dado ou de canvas. Prefixos: sv- (versões e casca),
+   ig- (Instagram: painel, publicados, analytics, prévia do feed),
+   bc- (banco de imagens novo), vs- (versões e comentários da arte),
+   ex- (editar fora), kv- (kit de vídeo).
+   ============================================================ */
+
+/* ---- notas de versão ---- */
+.sv-notas{display:grid;gap:14px;max-width:860px}
+.sv-nota{padding:18px 20px}
+.sv-nota header{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.sv-nota header b{font-family:var(--f-display, 'Archivo'),sans-serif;font-size:16px}
+.sv-nota ul{margin:0;padding-left:18px;display:grid;gap:6px;line-height:1.55;font-size:13.5px;color:var(--muted)}
