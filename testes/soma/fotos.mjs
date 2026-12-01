@@ -192,7 +192,8 @@ try {
     await ir(p, '#/studio/banco', 900);
     await p.evaluate(() => { state.pode = { acessar:true, aprovar:false, gestor:false }; ftCurDesenha(); });
     const href = await p.evaluate(() => document.querySelector('#main .aviso-box.info a')?.getAttribute('href'));
-    confere('e o link para a galeria da Marca leva ao SOMA', href === 'https://membro.neurodynamics.dev/#/marca/fotos', href);
+    /* Studio 1.3.0: as aprovadas ficam na galeria do banco, aqui no Studio (no SOMA, a galeria da Marca segue com as fotos) */
+    confere('e o link leva à galeria do banco de imagens', href === '#/banco', href);
     await fechar(t);
   }
 } finally {

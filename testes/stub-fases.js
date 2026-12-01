@@ -141,3 +141,85 @@ definirPublicar(corpo => {
   Object.assign(p, { status: 'publicada', publicacao_estado: 'publicada', link: 'https://www.instagram.com/p/NOVO/', publicado_em: agora(), ig_media_id: '17901' });
   return r({ status: 'publicada', publicacoes: [{ codigo: p.codigo, resultado: 'publicada' }] });
 });
+
+/* ================= 1.3.0: o banco de imagens maior =================
+   Os itens novos (vídeo, ilustração, ícone, áudio, as da equipe) só
+   entram com window.__teste.banco13: os testes de antes (soma/fotos.mjs)
+   sorteiam fotos do banco e contam a fila, e continuam como eram. */
+const SVG = (cor, w = 1080, h = 1350) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${cor}"/></svg>`);
+const novo = (id, x) => ({ id, banco: 'link', banco_id: id, pagina: null, imagem: null, midia: null, arquivo: null, descricao: id, tema: null, tags: [], autor: null,
+  licenca: null, busca: null, origem: 'busca', status: 'aprovada', manual: true, votos_sim: 0, votos_nao: 0, votos_talvez: 0, enquadramento: null, paleta: null,
+  decidida_em: '2026-11-20T10:00:00Z', criado_em: '2026-11-20T09:00:00Z', tipo: 'foto', largura: null, altura: null, duracao: null, cor: null, orientacao: null,
+  publica: false, consentimento: null, ...x });
+if (T().banco13){
+  D.fotos.push(
+    novo('bv1', { banco: 'pixabay', banco_id: 'v123', tipo: 'video', descricao: 'Ondas de EEG num monitor', tema: 'hospital', tags: ['EEG', 'monitor'], autor: 'Ana Lab',
+      licenca: 'Licença de conteúdo do Pixabay', imagem: SVG('#0F3B52', 1920, 1080), midia: 'https://cdn.pixabay.com/video/2026/01/01/123-medium.mp4',
+      largura: 1920, altura: 1080, duracao: 14.2, orientacao: 'paisagem', pagina: 'https://pixabay.com/videos/id-123/' }),
+    novo('bi1', { banco: 'pixabay', banco_id: '456', tipo: 'ilustracao', descricao: 'Cérebro em 3D', tema: 'laboratorio', tags: ['cérebro', '3D'], autor: 'Studio3D',
+      imagem: SVG('#3E1F5C'), largura: 1080, altura: 1350, orientacao: 'retrato', paleta: 'iris' }),
+    novo('bc1', { banco: 'iconify', banco_id: 'tabler:brain', tipo: 'icone', descricao: 'brain', licenca: 'MIT (Tabler Icons)', imagem: SVG('#ffffff', 24, 24) }),
+    novo('ba1', { banco: 'link', banco_id: 'https://exemplo.org/trilha.mp3', tipo: 'audio', descricao: 'Trilha calma, piano', licenca: 'CC BY 4.0', autor: 'Lia Sons',
+      midia: 'https://exemplo.org/trilha.mp3', duracao: 92 }),
+    novo('be1', { banco: 'propria', banco_id: 'equipe/k1/01-labbio.jpg', arquivo: 'equipe/k1/01-labbio.jpg', origem: 'equipe', descricao: 'A bancada do LABBIO',
+      tema: 'laboratorio', tags: ['LABBIO'], autor: 'Bruno Tavares', licenca: 'Própria (NeuroDynamics)', consentimento: 'autorizado', largura: 4000, altura: 3000, orientacao: 'paisagem', cor: '#22443A' }),
+    novo('be2', { banco: 'propria', banco_id: 'equipe/k1/02-demo.jpg', arquivo: 'equipe/k1/02-demo.jpg', origem: 'equipe', descricao: 'O Demo Day',
+      autor: 'Bruno Tavares', licenca: 'Própria (NeuroDynamics)', consentimento: 'nao_sei', largura: 3000, altura: 4000, orientacao: 'retrato' }),
+    novo('bf1', { banco: 'propria', banco_id: 'equipe/k2/01-novo.jpg', arquivo: 'equipe/k2/01-novo.jpg', origem: 'equipe', status: 'fila', decidida_em: null, manual: false,
+      descricao: 'Recém-enviada', consentimento: 'sem_pessoas', largura: 1080, altura: 1080 }));
+  /* as fotos de antes ganham a orientação da 1.3.0 */
+  D.fotos.forEach(f => { if (f.largura && f.altura && !f.orientacao) f.orientacao = f.largura / f.altura > 1.05 ? 'paisagem' : f.largura / f.altura < 0.95 ? 'retrato' : 'quadrado'; });
+  /* a POST-5 usou a foto 0lrJo37r6Nk há 3 dias, pela peça */
+  const usada = D.fotos.find(f => f.banco_id === '0lrJo37r6Nk');
+  const p5 = D.studio_publicacoes.find(p => p.id === 'p5');
+  if (usada && p5){ p5.peca = { ...(p5.peca || {}), fotos: { r1: { origem: 'galeria', url: usada.imagem, foto_id: usada.id } } }; p5.publicado_em = dia(-3); }
+}
+D.foto_colecoes = T().banco13 ? [{ id: 'col1', nome: 'Cybathlon 2026', descricao: 'Zurique, a equipe e a bicicleta.', criado_por: 11, ordem: 100 }] : [];
+D.foto_colecao_itens = T().banco13 ? [{ colecao_id: 'col1', foto_id: 'bv1' }, { colecao_id: 'col1', foto_id: 'be1' }] : [];
+D.foto_favoritas = [];
+
+const gestor = () => conta().pode.gestor;
+RPCS_EXTRA.fotos_enviar = ({ p_itens }) => {
+  if (!conta().pode.acessar) return r({ status: 'sem_permissao' });
+  if (!Array.isArray(p_itens) || !p_itens.length || p_itens.length > 50) return r({ status: 'invalido', campo: 'itens' });
+  for (const [i, e] of p_itens.entries()){
+    const tipo = e.tipo || 'foto';
+    if (!['foto', 'video', 'ilustracao', 'audio', 'marca'].includes(tipo)) return r({ status: 'invalido', campo: 'tipo', item: i + 1 });
+    if (!/^equipe\/[0-9a-z-]+\/[^/]+$/.test(e.arquivo || '')) return r({ status: 'invalido', campo: 'arquivo', item: i + 1 });
+    if (['foto', 'video'].includes(tipo) && !['sem_pessoas', 'autorizado', 'nao_sei'].includes(e.consentimento)) return r({ status: 'invalido', campo: 'consentimento', item: i + 1 });
+  }
+  let n = 0;
+  for (const e of p_itens){
+    if (D.fotos.some(f => f.banco === 'propria' && f.banco_id === e.arquivo)) continue;
+    D.fotos.push(novo('env' + (++n) + Date.now().toString(36), { banco: 'propria', banco_id: e.arquivo, arquivo: e.arquivo, origem: 'equipe', status: 'fila', manual: false,
+      decidida_em: null, descricao: e.descricao || 'Da equipe', tema: e.tema || null, tags: e.tags || [], autor: e.autor || 'Ana Figueiredo', licenca: 'Própria (NeuroDynamics)',
+      tipo: e.tipo || 'foto', largura: e.largura ?? null, altura: e.altura ?? null, duracao: e.duracao ?? null, cor: e.cor ?? null, consentimento: e.consentimento || null }));
+  }
+  return r({ status: 'ok', novas: n });
+};
+RPCS_EXTRA.foto_publicar_fora = ({ p_foto, p_imagem }) => {
+  if (!gestor()) return r({ status: 'sem_permissao' });
+  const f = D.fotos.find(x => x.id === p_foto); if (!f) return r({ status: 'nao_encontrada' });
+  if (f.banco !== 'propria') return r({ status: 'invalido', campo: 'banco' });
+  if (p_imagem == null){ f.publica = false; f.imagem = null; return r({ status: 'ok', publica: false }); }
+  if (f.status !== 'aprovada') return r({ status: 'nao_aprovada' });
+  if ((f.consentimento || 'nao_sei') === 'nao_sei') return r({ status: 'sem_consentimento' });
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/banco-publico\//.test(p_imagem)) return r({ status: 'invalido', campo: 'imagem' });
+  f.publica = true; f.imagem = p_imagem; return r({ status: 'ok', publica: true });
+};
+RPCS_EXTRA.foto_consentimento_definir = ({ p_foto, p_consentimento }) => {
+  if (!gestor()) return r({ status: 'sem_permissao' });
+  if (!['sem_pessoas', 'autorizado', 'nao_sei'].includes(p_consentimento)) return r({ status: 'invalido', campo: 'consentimento' });
+  const f = D.fotos.find(x => x.id === p_foto && x.banco === 'propria'); if (!f) return r({ status: 'nao_encontrada' });
+  f.consentimento = p_consentimento; if (p_consentimento === 'nao_sei'){ f.publica = false; f.imagem = null; }
+  return r({ status: 'ok', consentimento: p_consentimento, publica: f.publica });
+};
+RPCS_EXTRA.fotos_usos = () => {
+  if (!conta().pode.acessar) return r({ status: 'sem_permissao' });
+  const usos = {};
+  for (const p of D.studio_publicacoes) if (p.status !== 'arquivada') for (const x of Object.values(p.peca?.fotos || {})){
+    const f = D.fotos.find(y => y.id === x.foto_id || (y.imagem && x.url && String(x.url).split('?')[0] === String(y.imagem).split('?')[0]));
+    if (f) (usos[f.id] ||= []).push({ codigo: p.codigo, titulo: p.titulo, status: p.status, data: p.publicado_em || p.data_publicacao || null });
+  }
+  return r({ status: 'ok', usos });
+};

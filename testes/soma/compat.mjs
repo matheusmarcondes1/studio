@@ -7,6 +7,8 @@
    "stubMembro": no grupo de acesso). */
 export const BASE = 'http://127.0.0.1:8771/';
 export const mapear = h => {
+  /* a avaliação do banco de imagens mora em #/banco/avaliar desde a 1.3.0 (#/banco é a galeria) */
+  if (/^#\/studio\/banco\/?$/.test(String(h))) return '#/banco/avaliar';
   const x = String(h || '#/').replace(/^#\/studio\/?/, '#/');
   return x === '#/' && /^#\/studio\/?$/.test(h) ? '#/quadro' : x;
 };

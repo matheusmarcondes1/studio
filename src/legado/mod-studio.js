@@ -989,7 +989,14 @@ function stCfgContas(){
         e acha o endereço das fotos de lá.</p>
       <div class="fld"><label for="ct-px">API Key</label><input id="ct-px" value="${esc(c.pexels_chave || '')}" placeholder="a chave da API do Pexels" ${pode ? '' : 'disabled'}></div>
       <ol class="st-passos-txt"><li>Entre em <a href="https://www.pexels.com/api/" target="_blank" rel="noopener">pexels.com/api</a> com a conta da equipe.</li>
-        <li>Peça a chave e copie a <b>API Key</b> para cá.</li></ol>
+        <li>Peça a chave e copie a <b>API Key</b> para cá. A mesma chave busca as fotos e os vídeos.</li></ol>
+    </section>
+    <section class="card"><h3>Pixabay</h3>
+      <p class="small muted" style="line-height:1.6;margin:4px 0 12px">Com a chave, o banco de imagens busca no Pixabay fotos,
+        ilustrações e vídeos (b-roll), de licença livre para uso comercial.</p>
+      <div class="fld"><label for="ct-pb">API Key</label><input id="ct-pb" value="${esc(c.pixabay_chave || '')}" placeholder="a chave da API do Pixabay" ${pode ? '' : 'disabled'}></div>
+      <ol class="st-passos-txt"><li>Entre em <a href="https://pixabay.com/api/docs/" target="_blank" rel="noopener">pixabay.com/api/docs</a> com a conta da equipe.</li>
+        <li>A chave aparece na própria página, em <b>Parameters › key</b>: copie para cá.</li></ol>
     </section></div>
     ${pode ? `<div class="acts" style="justify-content:flex-end;margin-top:14px"><button class="btn solid" onclick="stCfgSalvarContas()">${ic('check')} Salvar</button></div>` : ''}`;
 }
@@ -1002,9 +1009,16 @@ async function stCfgSalvarContas(){
   const links = Object.fromEntries(ST_CONTAS.map(([k]) => [k, $('#lk-' + k).value.trim()]).filter(([, v]) => v));
   const ruim = Object.entries(links).find(([, v]) => !/^https?:\/\/\S+$/i.test(v));
   if (ruim) return toast(`O link de ${ST_CONTAS.find(([k]) => k === ruim[0])[1]} precisa começar com https://.`, true);
-  const dados = { contas, links, unsplash_chave: $('#ct-us').value.trim() || null, pexels_chave: $('#ct-px').value.trim() || null };
+  const dados = { contas, links, unsplash_chave: $('#ct-us').value.trim() || null, pexels_chave: $('#ct-px').value.trim() || null,
+    pixabay_chave: $('#ct-pb')?.value.trim() || null };
   let { data, error } = await sb.from('studio_config').update(dados).eq('id', true).select();
   let semLinks = false;
+  /* sem a 1.3.0, a coluna da chave do Pixabay não existe: salva o resto */
+  let semPixabay = false;
+  if (error && /pixabay/.test(error.message || '')){
+    delete dados.pixabay_chave; semPixabay = !!$('#ct-pb')?.value.trim();
+    ({ data, error } = await sb.from('studio_config').update(dados).eq('id', true).select());
+  }
   /* sem a 2.24.0, a coluna da chave do Pexels não existe: salva o resto */
   if (error && /pexels/.test(error.message || '')){
     delete dados.pexels_chave;
@@ -1017,7 +1031,7 @@ async function stCfgSalvarContas(){
   }
   if (error || (Array.isArray(data) && !data.length)) return toast('Não foi possível salvar' + (error ? ': ' + error.message : ': sem permissão.'), true);
   await carregarStudioConfig();
-  toast(semLinks ? 'Usuários salvos. Os links precisam da migração v30.' : 'Contas salvas.', semLinks);
+  toast(semLinks ? 'Usuários salvos. Os links precisam da migração v30.' : semPixabay ? 'Contas salvas. A chave do Pixabay precisa da migração db/studio-1.3.0_banco.sql.' : 'Contas salvas.', semLinks || semPixabay);
   stCfgContas();
 }
 

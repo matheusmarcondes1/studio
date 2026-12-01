@@ -60,8 +60,11 @@ export default async function(){
 
       /* o banco de imagens */
       await page.goto(page.url().replace(/#.*$/, '#/banco'));
+      await page.locator('.bc-mosaico, .bc-tela .vazio').first().waitFor({ timeout: 10000 });
+      t.ok(true, 'o banco de imagens abre na galeria (1.3.0)');
+      await page.goto(page.url().replace(/#.*$/, '#/banco/avaliar'));
       await page.locator('.ft-av, .ft-cartao, .ft-vazio, .ft-fila').first().waitFor({ timeout: 10000 });
-      t.ok(await page.evaluate(() => typeof fotoBancoImagens === 'function'), 'o banco de imagens carregou');
+      t.ok(await page.evaluate(() => typeof fotoBancoImagens === 'function'), 'e a avaliação, a de sempre, em #/banco/avaliar');
 
       /* a busca */
       await page.keyboard.press('/');

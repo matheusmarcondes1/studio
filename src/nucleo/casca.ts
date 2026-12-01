@@ -71,7 +71,7 @@ export function registrarTela(r: string, tela: Tela) { TELAS.set(r, tela); }
 
 /* o legado: pageStudio(sub, sub2) desenha quadro, calendário, ideias,
    criador, modelos, banco, uma publicação e as configurações */
-const legado = (sec: string): Tela => ({ secao: sec, desenha: async (rt) => {
+export const legado = (sec: string): Tela => ({ secao: sec, desenha: async (rt) => {
   await carregarModulo('studio');
   const w = window as unknown as { pageStudio: (a: string | null, b: string | null) => unknown };
   return w.pageStudio(rt.r === 'quadro' ? null : rt.r, rt.sub);
@@ -133,7 +133,7 @@ const ARVORE: Item[] = [
   { divisor: 'Criação' },
   { r: 'criar', rot: 'Criar publicação', ic: 'plus' },
   { r: 'modelos', rot: 'Modelos', ic: 'molde' },
-  { r: 'banco', rot: 'Banco de imagens', ic: 'galeria' },
+  { r: 'banco', rot: 'Banco de imagens', ic: 'galeria', filhos: [{ sub: 'galeria', rot: 'Galeria' }, { sub: 'avaliar', rot: 'Avaliação' }] },
   { divisor: 'Desempenho' },
   { r: 'publicados', rot: 'Publicados', ic: 'grade' },
   { r: 'analytics', rot: 'Analytics', ic: 'grafico' },

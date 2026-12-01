@@ -7,6 +7,16 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.3.0', data: 'dezembro de 2026', titulo: 'O banco de imagens maior e mais visual', itens: [
+    'O <b>banco de imagens</b> é uma galeria em mosaico, com o crédito ao passar o mouse. Além das fotos, guarda <b>vídeos</b> (b-roll), <b>ilustrações e 3D</b>, <b>ícones</b>, <b>áudios</b> e <b>marcas</b> de parceiros.',
+    'Filtros por tipo, tema, família de cor, orientação, origem e coleção, e a busca por texto e tag.',
+    '<b>Coleções</b> da equipe (Cybathlon 2026, LABBIO…) e as suas <b>favoritas</b>.',
+    '<b>Usada em</b>: as publicações em que cada item entrou, com o aviso quando a mesma foto saiu há menos de 30 dias.',
+    '<b>Enviar da equipe</b>: fotos, vídeos, ilustrações, áudios e logos feitos pela equipe, com o autor e o consentimento de quem aparece. Ficam num espaço privado; a gestão leva uma foto para fora (o brand, o site) só quando quem aparece autorizou.',
+    'O admin busca no <b>Unsplash</b>, no <b>Pexels</b> (fotos e vídeos), no <b>Pixabay</b> (fotos, ilustrações e vídeos) e no <b>Iconify</b> (ícones de licença aberta), e põe áudio ou vídeo por link, com a licença. Tudo passa pela avaliação, que mudou para Banco de imagens › Avaliação.',
+    'A chave do Pixabay fica em Configurações › Contas. A galeria de fotos do SOMA continua só com as fotos.',
+    'Precisa da migração <code>db/studio-1.3.0_banco.sql</code>.'
+  ] },
   { versao: '1.2.0', data: 'dezembro de 2026', titulo: 'A publicação automática do que foi aprovado', itens: [
     'Na data marcada, o Studio <b>publica sozinho no Instagram</b> o que está em Pronta para publicar: feed, carrossel (até 10 lâminas), stories e Reels. Só a versão aprovada sai; mexer na arte ou na legenda depois da aprovação devolve para aprovação.',
     'Na página da publicação, o painel <b>No Instagram</b>: agendada, saindo, publicada (com o link do post) ou não publicou (com o motivo e tentar de novo). O <b>Publicar agora</b> é de quem aprova e pergunta antes.',

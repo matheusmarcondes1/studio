@@ -33,15 +33,26 @@
    ============================================================ */
 
 const fotosM = { temas:null, lista:[], fila:[], filtroTemas:[], enq:'feed', pal:'cortex',
-  hist:[], pulei:[], ocupado:false, galeria:null, gq:'', gtags:[], gtema:'', imgs:{},
+  hist:[], pulei:[], ocupado:false, galeria:null, gq:'', gtags:[], gtema:'', imgs:{}, assinadas:{},
   busca:{ banco:'u', q:'', res:[], marcadas:new Set(), pagina:1 }, escolher:null, cab:null };
 
 const FT_FAMS = [['cortex','Cortex'], ['ion','Ion'], ['neuron','Neuron'], ['glia','Glia'], ['retina','Retina'], ['nexo','Nexo'],
   ['dendrito','Dendrito'], ['lumen','Lúmen'], ['ritmo','Ritmo'], ['impulso','Impulso'], ['plexo','Plexo'], ['iris','Íris']];
 const FT_FAM_NOME = Object.fromEntries(FT_FAMS);
 const FT_ENQ = [['feed','Feed 4:5', 4 / 5], ['story','Story 9:16', 9 / 16], ['banda','Banda 1:1', 1], ['site','Site 4:5', 4 / 5]];
-const FT_BANCO = { unsplash:'Unsplash', pexels:'Pexels', link:'link' };
-const FT_COLS = 'id,banco,banco_id,pagina,imagem,descricao,tema,tags,autor,licenca,busca,origem,status,votos_sim,votos_nao,votos_talvez,enquadramento,paleta,decidida_em';
+const FT_BANCO = { unsplash:'Unsplash', pexels:'Pexels', pixabay:'Pixabay', iconify:'Iconify', propria:'Equipe', link:'link' };
+/* todas as colunas: as da 1.3.0 (tipo, arquivo, midia, medidas) vêm quando a migração está no banco, e não quebra sem ela */
+const FT_COLS = '*';
+const ftTipo = f => f.tipo || 'foto';
+/* o que entra numa peça do criador: as imagens (fotos e ilustrações) */
+const ftDaPeca = f => ['foto', 'ilustracao'].includes(ftTipo(f));
+/* as da equipe moram no bucket privado "banco" (1.3.0): um link assinado por uma hora */
+async function ftAssinar(lista){
+  const faltam = (lista || []).filter(f => f.banco === 'propria' && f.arquivo && !(f.publica && f.imagem) && !fotosM.assinadas[f.id]);
+  if (!faltam.length) return;
+  const { data } = await sb.storage.from('banco').createSignedUrls(faltam.map(f => f.arquivo), 3600).catch(() => ({ data:null })) || {};
+  (data || []).forEach(d => { const f = faltam.find(x => x.arquivo === d.path); if (f && d.signedUrl) fotosM.assinadas[f.id] = d.signedUrl; });
+}
 
 /* ---------------- dados comuns ---------------- */
 async function ftTemas(){
@@ -69,6 +80,7 @@ function ftComLargura(url, w){
   } catch(e){ return url; }
 }
 function ftImgUrl(f, w = 1080){
+  if (fotosM.assinadas[f.id] && !(f.publica && f.imagem)) return fotosM.assinadas[f.id];
   const im = fotosM.imgs[f.id]?.url || f.imagem;
   if (im) return ftComLargura(im, w);
   if (f.banco === 'unsplash') return `https://unsplash.com/photos/${encodeURIComponent(f.banco_id)}/download?w=${w}`;
@@ -81,6 +93,7 @@ const ftPagina = f => f.pagina || (f.banco === 'unsplash' ? `https://unsplash.co
 /* pergunta à API do banco pelo endereço da imagem e guarda no banco de imagens */
 async function ftResolver(f){
   if (f.imagem) return true;
+  if (f.banco === 'propria') return !!fotosM.assinadas[f.id];
   if (!await ftResolverSemSalvar(f)) return false;
   sb.rpc('foto_imagem_definir', { p_foto:f.id, p_imagem:f.imagem, p_autor:f.autor || null }).then(() => {}, () => {});
   return true;
@@ -122,12 +135,14 @@ function ftMotivo(data, error, base){
    superfície numa família. Medidas em cqw, frações da largura da peça. */
 function ftArte(f, enq, fam){
   const T = ftTema(f.tema), st = fotosM.imgs[f.id];
+  if (ftTipo(f) === 'audio') return `<div class="ft-arte ft-${enq} f-${fam} ft-som"><div class="ft-som-corpo">${ic('musica')}<h2>${esc(f.descricao)}</h2>
+    <p>${esc([f.autor, f.licenca].filter(Boolean).join(' · '))}</p><audio controls preload="none" src="${esc(f.midia || fotosM.assinadas[f.id] || '')}"></audio></div></div>`;
   const url = st?.url || ftImgUrl(f, 1080);
   const foto = `<div class="ft-moldura"><img class="ft-foto${st?.s === 'ok' ? ' ok' : ''}" src="${esc(url)}" alt="${esc(f.descricao)}" draggable="false"></div>`;
   const logo = '<span class="ft-logo" role="img" aria-label="NeuroDynamics"></span>';
   const eb = `<span class="ft-eb"><i></i>${esc(T.nome)}</span>`;
   const pe = '<div class="ft-pe"><span>LABBIO, UFMG</span><span>neurodynamics.dev</span></div>';
-  const c = `ft-arte ft-${enq} f-${fam}`;
+  const c = `ft-arte ft-${enq} f-${fam}${ftTipo(f) === 'icone' ? ' ft-de-icone' : ''}`;
   if (enq === 'feed') return `<div class="${c}">${foto}<div class="ft-faixa"><div class="ft-topo">${logo}${eb}</div><h2>${esc(T.titulo)}</h2>${pe}</div></div>`;
   if (enq === 'story') return `<div class="${c}"><div class="ft-grade"></div><div class="ft-topo">${logo}<span class="ft-data">2026</span></div>${foto}
     <div class="ft-texto">${eb}<h2>${esc(T.titulo)}</h2><p>${esc(T.sub)}</p></div><span class="ft-cta">Conheça o trabalho</span></div>`;
@@ -151,8 +166,9 @@ async function fotoBancoImagens(cab){
 }
 const ftCurDesenha = () => ftAvDesenha();
 function ftCab(){
-  const acoes = ftAdmin() ? [`<button class="btn ghost" onclick="ftModalBusca()">${ic('lupa')} Buscar nos bancos</button>`,
-    `<button class="btn ghost" onclick="ftModalLinks()">${ic('link')} Pôr por link</button>`] : [];
+  const acoes = [`<a class="btn ghost" href="#/banco">${ic('galeria')} Galeria</a>`,
+    ...(ftAdmin() ? [`<button class="btn ghost" onclick="ftModalBusca()">${ic('lupa')} Buscar nos bancos</button>`,
+    `<button class="btn ghost" onclick="ftModalLinks()">${ic('link')} Pôr por link</button>`] : [])];
   return fotosM.cab(acoes);
 }
 function ftSemBanco(e){
@@ -166,6 +182,7 @@ async function ftCurCarrega(){
   /* a seleção da equipe e o que o admin acabou de pôr vêm antes das sugestões por tema */
   const peso = f => f.origem === 'equipe' ? 0 : ['link', 'busca'].includes(f.origem) ? 1 : 2;
   fotosM.lista = (data || []).map((f, i) => [f, i]).sort((x, y) => peso(x[0]) - peso(y[0]) || x[1] - y[1]).map(x => x[0]);
+  await ftAssinar(fotosM.lista);
   ftMontaFila();
 }
 /* a fila da avaliação: a lista no filtro de temas, com as puladas no fim */
@@ -178,7 +195,7 @@ function ftMontaFila(){
 function ftAvDesenha(){
   const f = fotosM.fila[0], g = ftGestor();
   $('#main').innerHTML = ftCab()
-    + (g ? '' : `<div class="aviso-box info">Quem gere o Studio aprova ou rejeita. As aprovadas ficam na <a href="${SOMA_URL}#/marca/fotos" target="_blank" rel="noopener">Galeria de fotos</a>, para toda a equipe.</div>`)
+    + (g ? '' : `<div class="aviso-box info">Quem gere o Studio aprova ou rejeita. As aprovadas ficam na <a href="#/banco">galeria do banco</a>; as fotos, também na Galeria de fotos do SOMA, para toda a equipe.</div>`)
     + `<div class="ft-cur">
     <div class="ft-palco card" id="ft-palco"><div class="ft-pilha" id="ft-pilha"></div></div>
     <aside class="ft-lado">
@@ -236,7 +253,8 @@ function ftCartaoEl(f, atras){
   const el = document.createElement('div'), m = ftMedida();
   el.className = 'ft-cartao' + (atras ? ' atras' : '');
   el.style.width = m.w + 'px'; el.style.height = m.h + 'px';
-  el.innerHTML = ftArte(f, fotosM.enq, ftFam(f)) + '<span class="ft-carimbo sim">Aprovada</span><span class="ft-carimbo nao">Rejeitada</span>';
+  el.innerHTML = ftArte(f, fotosM.enq, ftFam(f)) + '<span class="ft-carimbo sim">Aprovada</span><span class="ft-carimbo nao">Rejeitada</span>'
+    + (ftTipo(f) !== 'foto' ? `<span class="ft-tipo-selo">${esc({ video:'Vídeo', ilustracao:'Ilustração', icone:'Ícone', audio:'Áudio', marca:'Marca' }[ftTipo(f)] || '')}${f.duracao ? ' · ' + Math.round(f.duracao) + ' s' : ''}</span>` : '');
   if (!atras){ el.tabIndex = 0; el.setAttribute('role', 'img');
     el.setAttribute('aria-label', `${f.descricao}, em ${FT_ENQ.find(e => e[0] === fotosM.enq)[1]}, paleta ${FT_FAM_NOME[ftFam(f)]}`); }
   const img = el.querySelector('.ft-foto');
@@ -621,15 +639,12 @@ async function fotoEscolher(aoEscolher){
   abreModal(`<h3>${ic('galeria')} Fotos da galeria</h3>
     <div class="fld"><label class="sr" for="ft-esc-q">Buscar</label><input id="ft-esc-q" placeholder="Buscar por tag ou descrição: UTI, microscópio" oninput="fotosM.escolher.q=this.value;ftEscolherLista()"></div>
     <div id="ft-esc" class="ft-esc">${estado.carregando()}</div>
-    <div class="acts" style="justify-content:flex-end;margin-top:12px"><a class="btn ghost" href="${SOMA_URL}#/marca/fotos" target="_blank" rel="noopener" onclick="fechaModal()">Abrir a galeria</a>
+    <div class="acts" style="justify-content:flex-end;margin-top:12px"><a class="btn ghost" href="#/banco" target="_blank" rel="noopener" onclick="fechaModal()">Abrir o banco</a>
       <button class="btn ghost" onclick="fechaModal()">Fechar</button></div>`, 'largo');
   setTimeout(() => $('#ft-esc-q')?.focus(), 30);
   try {
     await ftTemas();
-    if (!fotosM.galeria){
-      const { data, error } = await sb.from('fotos').select(FT_COLS).eq('status', 'aprovada').order('decidida_em', { ascending:false });
-      if (error) throw error; fotosM.galeria = data || [];
-    }
+    await ftGaleriaDaPeca();
     ftEscolherLista();
   } catch(e){ const el = $('#ft-esc'); if (el) el.innerHTML = estado.erro({ texto:'A galeria não abriu: ' + e.message + '.' }); }
 }
@@ -646,26 +661,40 @@ async function ftEscolhe(id){
   const f = (fotosM.galeria || []).find(x => x.id === id); if (!f || !fotosM.escolher) return;
   const url = await fotoUrlCanvas(f);
   if (!url) return;
-  fotosM.escolher.ao(f, url, `${f.autor || FT_BANCO[f.banco] || 'Foto'} / ${FT_BANCO[f.banco] || 'link'}`);
+  fotosM.escolher.ao(f, url, ftCredito(f));
+}
+/* as aprovadas que entram numa peça (fotos e ilustrações), com as da equipe assinadas */
+async function ftGaleriaDaPeca(){
+  if (!fotosM.galeria){
+    const { data, error } = await sb.from('fotos').select(FT_COLS).eq('status', 'aprovada').order('decidida_em', { ascending:false });
+    if (error) throw error; fotosM.galeria = (data || []).filter(ftDaPeca);
+  }
+  await ftAssinar(fotosM.galeria);
 }
 /* uma foto do banco para o criador, sem escolher (2.25.0): da família pedida, se houver,
    sem repetir as que a peça já usa; só as que já têm o endereço da imagem */
 async function fotoDoBanco({ familia, evitar = [] } = {}){
   await ftTemas();
-  if (!fotosM.galeria){
-    const { data, error } = await sb.from('fotos').select(FT_COLS).eq('status', 'aprovada').order('decidida_em', { ascending:false });
-    if (error) throw error; fotosM.galeria = data || [];
-  }
-  const usaveis = fotosM.galeria.filter(f => f.imagem && !evitar.includes(f.id));
+  await ftGaleriaDaPeca();
+  const usaveis = fotosM.galeria.filter(f => (f.imagem || fotosM.assinadas[f.id]) && !evitar.includes(f.id));
   if (!usaveis.length) return null;
   const daFam = familia ? usaveis.filter(f => (f.paleta || ftTema(f.tema).familia) === familia) : [];
   const lista = daFam.length ? daFam : usaveis;
   const f = lista[Math.floor(Math.random() * lista.length)];
   const url = await fotoUrlCanvas(f);
-  return url ? { f, url, credito:`${f.autor || FT_BANCO[f.banco] || 'Foto'} / ${FT_BANCO[f.banco] || 'link'}` } : null;
+  return url ? { f, url, credito:ftCredito(f) } : null;
 }
-/* o endereço que o canvas aceita (o CDN do banco); o Unsplash pede que o uso seja avisado */
+const ftCredito = f => f.banco === 'propria' ? `${f.autor || 'Equipe'} / NeuroDynamics` : `${f.autor || FT_BANCO[f.banco] || 'Foto'} / ${FT_BANCO[f.banco] || 'link'}`;
+/* o endereço que o canvas aceita (o CDN do banco); o Unsplash pede que o uso seja avisado.
+   As da equipe: o link assinado na hora (a peça guarda o caminho e assina de novo ao reabrir).
+   O Pixabay: a versão de 1280 px do mesmo CDN. */
 async function fotoUrlCanvas(f){
+  if (f.banco === 'propria' && f.arquivo && !(f.publica && f.imagem)){
+    const { data, error } = await sb.storage.from('banco').createSignedUrl(f.arquivo, 3600);
+    if (error || !data?.signedUrl){ toast('Não deu para abrir a foto da equipe: ' + (error?.message || 'sem link'), true); return null; }
+    return data.signedUrl;
+  }
+  if (f.banco === 'pixabay' && f.imagem) return f.imagem.replace(/_640\.(jpg|png)$/i, '_1280.$1');
   if (!f.imagem && !await ftResolver(f)){
     toast(`Esta foto ainda não tem o endereço da imagem. Ponha a chave do ${FT_BANCO[f.banco] || 'banco'} em Studio, Configurações.`, true);
     return null;

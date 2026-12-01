@@ -2,13 +2,15 @@
    registra no roteador da casca; o legado (quadro, criador…) já está
    registrado lá. Os módulos são importados sob demanda: o primeiro
    acesso a uma tela baixa o código dela. */
-import { registrarTela } from '../nucleo/casca';
+import { registrarTela, legado } from '../nucleo/casca';
 import { jpegDePublicacao } from '../instagram/jpeg';
 
 registrarTela('', { secao: '', desenha: async () => (await import('./inicio')).telaInicio() });
 registrarTela('publicados', { secao: 'publicados', desenha: async () => (await import('./publicados')).telaPublicados() });
 registrarTela('analytics', { secao: 'analytics', desenha: async () => (await import('./analytics')).telaAnalytics() });
 registrarTela('feed', { secao: 'feed', desenha: async () => (await import('./feed')).telaFeed() });
+/* o banco de imagens (1.3.0): a galeria é nova; a avaliação, a de sempre (legado) */
+registrarTela('banco', { secao: 'banco', desenha: async (rt) => rt.sub === 'avaliar' ? legado('banco').desenha(rt) : (await import('./banco')).telaBanco() });
 registrarTela('versoes', { secao: 'versoes', desenha: async () => (await import('./versoes')).telaVersoes() });
 
 /* a aba Integrações mora nas configurações do legado (mod-studio): ele

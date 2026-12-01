@@ -1984,9 +1984,13 @@ async function crUnsplashUsa(n){
 async function crGaleria(chave){
   try { await carregarModulo('fotos'); }
   catch(e){ return toast('A galeria não carregou: ' + e.message, true); }
-  fotoEscolher(async (f, url, credito) => { if (await crFotoDeLink(chave, url, credito, 'galeria', { fotoId:f.id })) fechaModal(); });
+  fotoEscolher(async (f, url, credito) => { if (await crFotoDeLink(chave, url, credito, 'galeria', crDoBancoExtra(f))) fechaModal(); });
 }
 
+/* o que a peça guarda de uma foto do banco (1.3.0): o id (para saber em que
+   publicações ela entrou) e, nas da equipe, o caminho no bucket privado,
+   para assinar de novo quando a peça reabrir */
+const crDoBancoExtra = f => ({ fotoId:f.id, bancoCaminho: f.banco === 'propria' && f.arquivo && !(f.publica && f.imagem) ? f.arquivo : null });
 /* Do banco (2.25.0): sem escolher. A família da peça manda, quando o
    banco tem foto dela; a peça não repete foto; cada clique traz outra. */
 const crFamiliaPeca = () => CR_TEMAS[CR_TEMA_ALIAS[criador.peca.estilo.tema] || criador.peca.estilo.tema]?.familia || 'cortex';
@@ -2003,7 +2007,7 @@ async function crDoBanco(chave){
   try { r = await crFotoDoBanco() || await fotoDoBanco({ familia:crFamiliaPeca(), evitar: atual ? [atual] : [] }); }
   catch(e){ return toast('O banco de imagens não abriu: ' + e.message, true); }
   if (!r) return toast('O banco de imagens ainda não tem outra foto pronta para o criador.', true);
-  await crFotoDeLink(chave, r.url, r.credito, 'galeria', { fotoId:r.f.id });
+  await crFotoDeLink(chave, r.url, r.credito, 'galeria', crDoBancoExtra(r.f));
 }
 /* a peça nova (ou o modelo novo) já vem com fotos do banco nas lâminas
    que pedem foto; as de pessoa (aniversário, boas-vindas) esperam a foto
@@ -2028,7 +2032,7 @@ async function crAutoFotos(){
     try {
       const img = await crCarregaImg(r.url, true); if (!crImgLimpa(img)) continue;
       const ref = crNovaRef(), l = peca.laminas[i]; l.fotos = l.fotos || {};
-      criador.imgs[ref] = { img, origem:'galeria', url:r.url, credito:r.credito, fotoId:r.f.id };
+      criador.imgs[ref] = { img, origem:'galeria', url:r.url, credito:r.credito, ...crDoBancoExtra(r.f) };
       const antes = l.fotos[chave]?.modo;
       l.fotos[chave] = { ref, modo: antes && antes !== 'nenhuma' ? antes : (modos.find(m => m !== 'nenhuma') || modos[0]), x:50, y:50, zoom:1 };
       n++;
@@ -2102,7 +2106,8 @@ function crSerializa(){
   const p = JSON.parse(JSON.stringify({ ...criador.peca, fotos: {} }));
   const usadas = new Set(p.laminas.flatMap(l => Object.values(l.fotos || {}).map(f => f.ref)).filter(Boolean));
   usadas.forEach(ref => { const im = criador.imgs[ref]; if (!im) return;
-    p.fotos[ref] = { origem: im.origem, url: im.url || null, caminho: im.caminho || null, credito: im.credito || '' }; });
+    p.fotos[ref] = { origem: im.origem, url: im.bancoCaminho ? null : im.url || null, caminho: im.caminho || null, credito: im.credito || '',
+      ...(im.fotoId ? { foto_id: im.fotoId } : {}), ...(im.bancoCaminho ? { banco_caminho: im.bancoCaminho } : {}) }; });
   return p;
 }
 /* reabre as imagens de uma peça salva */
@@ -2114,11 +2119,18 @@ async function crReabreFotos(peca){
     const { data } = await sb.storage.from('studio').createSignedUrls(cams, 3600).catch(() => ({ data:null })) || {};
     (data || []).forEach(d => { if (d.signedUrl) assinadas[d.path] = d.signedUrl; });
   }
+  /* as fotos da equipe (1.3.0) moram no bucket privado do banco */
+  const doBanco = fotos.map(([, f]) => f.banco_caminho).filter(Boolean), doBancoUrl = {};
+  if (doBanco.length){
+    const { data } = await sb.storage.from('banco').createSignedUrls(doBanco, 3600).catch(() => ({ data:null })) || {};
+    (data || []).forEach(d => { if (d.signedUrl) doBancoUrl[d.path] = d.signedUrl; });
+  }
   await Promise.all(fotos.map(async ([ref, f]) => {
-    const src = f.caminho ? assinadas[f.caminho] : f.url;
+    const src = f.caminho ? assinadas[f.caminho] : f.banco_caminho ? doBancoUrl[f.banco_caminho] : f.url;
     if (!src) return;
     try { const img = await crCarregaImg(src, true);
-      criador.imgs[ref] = { img, origem: f.origem, url: f.url, caminho: f.caminho, credito: f.credito || '' }; } catch(e){}
+      criador.imgs[ref] = { img, origem: f.origem, url: f.banco_caminho ? src : f.url, caminho: f.caminho, credito: f.credito || '',
+        fotoId: f.foto_id || null, bancoCaminho: f.banco_caminho || null }; } catch(e){}
   }));
 }
 
