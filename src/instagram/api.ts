@@ -65,7 +65,13 @@ const MOTIVOS: Record<string, string> = {
   token_invalido: 'A Meta não aceitou o token.',
   ocupada: 'Já tem uma coleta rodando. Espere um minuto.',
   invalido: 'Confira os campos.',
-  indisponivel: 'Esta ação ainda não está publicada na Edge Function.'
+  indisponivel: 'Esta ação ainda não está publicada na Edge Function.',
+  /* 1.5.0: o Figma */
+  sem_link: 'Ligue um frame do Figma a esta publicação.',
+  sem_figma: 'O Figma não está conectado.',
+  publicada: 'Uma publicação publicada não muda de arte.',
+  publicando: 'Está saindo no Instagram agora; espere terminar.',
+  erro: 'Não deu.'
 };
 export async function chamar<T = Record<string, unknown>>(acao: string, corpo: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await sb.functions.invoke('studio-instagram', { body: { acao, ...corpo } });

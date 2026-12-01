@@ -2915,6 +2915,10 @@ function crModalBaixar(){
       ${n > 1 ? `<button class="btn ghost" onclick="crBaixar('esta')">Só a lâmina ${String(criador.atual + 1).padStart(2, '0')}</button>` : ''}
       ${n > 1 || T.pdf ? `<button class="btn ghost" onclick="crBaixar('pdf')">PDF${T.pdf ? ' (para o LinkedIn)' : ''}</button>` : ''}
       <button class="btn solid" onclick="crBaixar('todas')">${n > 1 ? `Todas as ${n} (ZIP)` : 'Baixar'}</button></div>
+    <span class="cr-rot" style="margin-top:14px">Para editar fora ${dica('O SVG leva o texto como texto: no Figma, no Illustrator ou no Inkscape, dá para mudar. O pacote junta os SVGs, os PNGs, o PDF, as fotos originais, as logos do manual, a legenda e um LEIAME com as cores, as fontes e o caminho de volta para o Studio.')}</span>
+    <div class="acts" style="flex-wrap:wrap;justify-content:flex-end;margin-top:8px">
+      <button class="btn ghost" onclick="crBaixar('svg')">${ic('vetor')} SVG${n > 1 ? ` (${n}, ZIP)` : ''}</button>
+      <button class="btn ghost" onclick="crBaixar('pacote')">${ic('pasta_mais')} Pacote para editar (ZIP)</button></div>
     <p class="small muted" id="cr-bx" style="margin-top:10px"></p>`);
 }
 async function crBaixar(qual){
@@ -2922,6 +2926,12 @@ async function crBaixar(qual){
   const peca = criador.peca, n = peca.laminas.length;
   const msg = t => { const e = $('#cr-bx'); if (e) e.textContent = t; };
   try {
+    /* editar fora (1.5.0): o SVG e o pacote moram em src/exportar/pacote.ts */
+    if (qual === 'svg' || qual === 'pacote'){
+      msg(qual === 'svg' ? 'Gerando o SVG…' : 'Montando o pacote…');
+      await (qual === 'svg' ? crBaixarSvg() : crBaixarPacote(msg));
+      fechaModal(); return;
+    }
     if (qual === 'esta' || (qual === 'todas' && n === 1)){
       const i = qual === 'esta' ? criador.atual : 0;
       const a = await crArquivo(peca, i, k); crSalvaBlob(a.blob, crNomeArquivo(i, a));

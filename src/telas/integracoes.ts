@@ -37,6 +37,7 @@ export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
         Ensaio: a Meta confere a arte e a legenda, mas nada é publicado (use na conta de teste, antes da primeira publicação real)</label>
       ${gestao ? '' : '<p class="mini muted">Quem muda é a gestão do Studio.</p>'}
     </section>
+    <section class="card int-figma" id="int-figma"><div class="carregando"><span class="spin"></span></div></section>
     <section class="card"><h3>As últimas execuções</h3>
       ${(r.execucoes || []).length ? `<ul class="int-exec">${r.execucoes.map(x => `<li><span class="pill ${x.status === 'ok' ? 'p-ok' : x.status === 'rodando' ? '' : 'p-bad'}">${esc(x.status)}</span>
         <span>${esc(x.acao)}${x.detalhe?.escopo ? ' (' + esc(String(x.detalhe.escopo)) + ')' : ''}, ${esc(x.origem === 'relogio' ? 'pelo relógio' : 'pela tela')}</span>
@@ -44,6 +45,8 @@ export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
         : '<p class="small muted">Nenhuma ainda. O relógio do banco coleta todo dia às 6h10 e de hora em hora os posts das últimas 48 horas.</p>'}
       <p class="small muted">O passo a passo para criar o app da Meta e gerar o token está em <a href="${DOC_META}" target="_blank" rel="noopener">docs/meta-app.md</a>.</p>
     </section></div>`;
+  /* o Figma (1.5.0) */
+  const fig = $('#int-figma'); if (fig) (await import('./fora')).cartaoFigma(fig);
 }
 
 function conectada(i: Integracao): string {

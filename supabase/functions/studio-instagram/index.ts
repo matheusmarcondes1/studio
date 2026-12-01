@@ -521,7 +521,8 @@ export async function sincronizar(escopo: Escopo, origem: string) {
 }
 
 /* ---------------- o pedido ---------------- */
-type Acao = "estado" | "conectar" | "desconectar" | "testar" | "sincronizar" | "renovar" | "publicar";
+type Acao = "estado" | "conectar" | "desconectar" | "testar" | "sincronizar" | "renovar" | "publicar"
+  | "figma_estado" | "figma_conectar" | "figma_desconectar" | "figma_puxar";
 const QUEM_PODE: Record<Acao, (q: Chamador) => boolean> = {
   estado: q => q.acessa || q.relogio,
   conectar: q => q.admin && !q.relogio,
@@ -530,6 +531,11 @@ const QUEM_PODE: Record<Acao, (q: Chamador) => boolean> = {
   sincronizar: q => q.aprova || q.relogio,
   renovar: q => q.admin || q.relogio,
   publicar: q => q.aprova || q.relogio,
+  /* 1.5.0: o Figma */
+  figma_estado: q => q.acessa && !q.relogio,
+  figma_conectar: q => q.admin && !q.relogio,
+  figma_desconectar: q => q.admin && !q.relogio,
+  figma_puxar: q => q.acessa && !q.relogio,
 };
 
 /* a publicação é a 1.2.0 (PARTE 3, abaixo): quem a liga é publicarAgendadas */
@@ -561,6 +567,10 @@ export async function servir(req: Request): Promise<Response> {
       return resposta(await sincronizar(escopo, quem.relogio ? "relogio" : "tela"));
     }
     case "publicar": return resposta(await publicarAcao(quem, corpo));
+    case "figma_estado": return resposta(await figmaEstado());
+    case "figma_conectar": return resposta(await figmaConectar(quem, String(corpo.token || "")));
+    case "figma_desconectar": return resposta(await figmaDesconectar());
+    case "figma_puxar": return resposta(await figmaPuxar(quem, String(corpo.publicacao_id || "")));
   }
 }
 
@@ -682,6 +692,116 @@ export async function publicar(quem: Chamador, corpo: Record<string, unknown>) {
   }
 }
 registrarPublicar(publicar);
+
+/* ============================================================
+   PARTE 4 — O FIGMA (1.5.0)
+   Puxar do Figma: a publicação guarda o link do frame (com o node-id);
+   a função pede ao Figma a imagem do frame (ou de cada frame de uma
+   seção, para o carrossel, da esquerda para a direita), em PNG e em
+   JPEG, sobe para a pasta da publicação e grava como a arte nova, em
+   nome de quem pediu (a versão sobe e, se estava aprovada, volta para
+   aprovação). O token pessoal do Figma fica no Vault, como o da Meta.
+   ============================================================ */
+export const FIGMA_API = "https://api.figma.com/v1/";
+/* o link de um frame: figma.com/design/<chave>/<nome>?node-id=12-345 (ou 12%3A345, ou 12:345) */
+export function lerLinkFigma(link: string): { chave: string; no: string } | null {
+  try {
+    const u = new URL(String(link).trim());
+    if (!/^(www\.)?figma\.com$/.test(u.hostname)) return null;
+    const m = u.pathname.match(/^\/(design|file|proto|board)\/([A-Za-z0-9]{10,})(\/|$)/);
+    const no = (u.searchParams.get("node-id") || "").replace(/-/g, ":");
+    if (!m || !/^\d+:\d+$/.test(no)) return null;
+    return { chave: m[2], no };
+  } catch { return null; }
+}
+interface NoFigma { id: string; name?: string; type: string; visible?: boolean; absoluteBoundingBox?: { x: number; y: number; width: number; height: number }; children?: NoFigma[] }
+const QUADROS = ["FRAME", "COMPONENT", "INSTANCE"];
+/* o que exportar: o próprio frame; numa seção, num grupo ou numa página, os frames de dentro, em ordem de leitura */
+export function quadrosParaExportar(no: NoFigma, limite = 10): NoFigma[] {
+  if (QUADROS.includes(no.type)) return [no];
+  const filhos = (no.children || []).filter(f => QUADROS.includes(f.type) && f.visible !== false && f.absoluteBoundingBox);
+  return filhos.sort((a, b) => {
+    const A = a.absoluteBoundingBox!, B = b.absoluteBoundingBox!;
+    return Math.abs(A.y - B.y) > Math.min(A.height, B.height) / 2 ? A.y - B.y : A.x - B.x;
+  }).slice(0, limite);
+}
+/* a escala do PNG: o Instagram guarda até 1440 de largura */
+export const escalaFigma = (largura: number) => Math.max(1, Math.min(4, Math.round(1440 / Math.max(1, largura) * 100) / 100));
+
+async function figmaToken(): Promise<string | null> { return await rpc<string | null>("studio_figma_token").catch(() => null); }
+async function figma<T>(token: string, rota: string): Promise<T> {
+  const r = await CFG.fetch(FIGMA_API + rota, { headers: { "X-Figma-Token": token } });
+  const j = await r.json().catch(() => ({})) as T & { err?: string; message?: string; status?: number };
+  if (!r.ok || (j as { err?: string }).err) {
+    const msg = (j as { err?: string }).err || (j as { message?: string }).message || `o Figma respondeu ${r.status}`;
+    throw new Error(r.status === 403 || r.status === 401 ? "O Figma recusou o token: conecte de novo em Configurações › Integrações." :
+      r.status === 404 ? "O Figma não achou o arquivo ou o frame: confira o link (e se o token tem acesso a ele)." : "Figma: " + msg);
+  }
+  return j;
+}
+async function figmaEstado() {
+  const cfg = (await ler<{ figma_usuario: string | null; figma_conectado_em: string | null; figma_conectado_por: string | null }>(
+    "studio_config?select=figma_usuario,figma_conectado_em,figma_conectado_por&limit=1").catch(() => []))[0];
+  return { status: "ok", conectado: !!cfg?.figma_usuario, usuario: cfg?.figma_usuario ?? null, conectado_em: cfg?.figma_conectado_em ?? null, conectado_por: cfg?.figma_conectado_por ?? null };
+}
+async function figmaConectar(quem: Chamador, token: string) {
+  if (token.length < 20) return { status: "invalido", detalhe: "Cole o token pessoal do Figma." };
+  let eu: { handle?: string; email?: string };
+  try { eu = await figma<{ handle?: string; email?: string }>(token, "me"); }
+  catch (e) { return { status: "token_invalido", detalhe: e instanceof Error ? e.message : String(e) }; }
+  await rpc("studio_figma_token_definir", { p_token: token });
+  await mudar("studio_config", "id=eq.true", { figma_usuario: eu.handle || eu.email || "conta do Figma", figma_conectado_em: CFG.agora().toISOString(), figma_conectado_por: quem.nome });
+  return { status: "ok", usuario: eu.handle || eu.email };
+}
+async function figmaDesconectar() {
+  await rpc("studio_figma_token_definir", { p_token: null });
+  await mudar("studio_config", "id=eq.true", { figma_usuario: null, figma_conectado_em: null, figma_conectado_por: null });
+  return { status: "ok" };
+}
+async function subir(caminho: string, dados: ArrayBuffer, tipo: string): Promise<void> {
+  const r = await CFG.fetch(`${CFG.url}/storage/v1/object/studio/${caminho.split("/").map(encodeURIComponent).join("/")}`, {
+    method: "POST", headers: { apikey: CFG.servico, Authorization: `Bearer ${CFG.servico}`, "Content-Type": tipo, "x-upsert": "false" }, body: dados,
+  });
+  if (!r.ok) throw new Error(`O Storage recusou ${caminho} (${r.status}).`);
+}
+export async function figmaPuxar(quem: Chamador, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { status: "invalido", campo: "publicacao_id" };
+  const pub = (await ler<{ id: string; codigo: string; status: string; figma: string | null; publicacao_estado: string | null }>(
+    `studio_publicacoes?id=eq.${id}&select=id,codigo,status,figma,publicacao_estado&limit=1`))[0];
+  if (!pub) return { status: "nao_encontrada" };
+  if (["publicada", "arquivada"].includes(pub.status)) return { status: "publicada" };
+  if (["publicando", "processando"].includes(pub.publicacao_estado || "")) return { status: "publicando" };
+  const link = lerLinkFigma(pub.figma || "");
+  if (!link) return { status: "sem_link", detalhe: "Ligue um frame do Figma a esta publicação (o link com o node-id)." };
+  const token = await figmaToken();
+  if (!token) return { status: "sem_figma", detalhe: "O Figma não está conectado: o admin conecta em Configurações › Integrações." };
+  try {
+    const nos = await figma<{ nodes: Record<string, { document: NoFigma } | null> }>(token, `files/${link.chave}/nodes?ids=${encodeURIComponent(link.no)}&depth=1`);
+    const no = nos.nodes?.[link.no]?.document;
+    if (!no) return { status: "erro", detalhe: "O Figma não achou o frame: confira o link." };
+    const quadros = quadrosParaExportar(no);
+    if (!quadros.length) return { status: "erro", detalhe: "No ponto do link não há frame: ligue um frame, ou uma seção com os frames do carrossel." };
+    const escala = escalaFigma(quadros[0].absoluteBoundingBox?.width || 1080);
+    const ids = quadros.map(q => q.id).join(",");
+    const [png, jpg] = await Promise.all(["png", "jpg"].map(f =>
+      figma<{ images: Record<string, string | null> }>(token, `images/${link.chave}?ids=${encodeURIComponent(ids)}&format=${f}&scale=${escala}`)));
+    const marca = CFG.agora().getTime().toString(36);
+    const imagens: { caminho: string; publicar: string; largura: number; altura: number; tipo: string }[] = [];
+    for (const [k, q] of quadros.entries()) {
+      const up = png.images?.[q.id], uj = jpg.images?.[q.id];
+      if (!up || !uj) throw new Error(`O Figma não gerou a imagem do frame ${q.name || q.id}.`);
+      const [bp, bj] = await Promise.all([up, uj].map(async u => { const r = await CFG.fetch(u); if (!r.ok) throw new Error(`Não baixou a imagem do Figma (${r.status}).`); return await r.arrayBuffer(); }));
+      const nn = String(k + 1).padStart(2, "0"), cam = `${pub.id}/figma-${marca}-${nn}.png`, camJ = `${pub.id}/figma-${marca}-${nn}.pub.jpg`;
+      await subir(cam, bp, "image/png"); await subir(camJ, bj, "image/jpeg");
+      const bb = q.absoluteBoundingBox!;
+      imagens.push({ caminho: cam, publicar: camJ, largura: Math.round(bb.width * escala), altura: Math.round(bb.height * escala), tipo: "image/png" });
+    }
+    /* em nome de quem pediu: as regras da versão e da aprovação são as do banco */
+    const r = await rpc<{ status: string; versao?: number; situacao?: string }>("studio_publicacao_salvar", { p: { id: pub.id, imagens, peca: null } }, quem.token);
+    if (r?.status !== "ok") return { status: r?.status || "erro", detalhe: "O banco recusou a arte nova." };
+    return { status: "ok", versao: r.versao, situacao: r.situacao, imagens };
+  } catch (e) { return { status: "erro", detalhe: e instanceof Error ? e.message : String(e) }; }
+}
 
 const servidor = (globalThis as { Deno?: { serve(h: (r: Request) => Promise<Response>): unknown } }).Deno;
 servidor?.serve(async (req: Request) => {

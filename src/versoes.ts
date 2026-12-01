@@ -7,6 +7,14 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.5.0', data: 'dezembro de 2026', titulo: 'Editar fora: Figma, Canva e o pacote aberto', itens: [
+    'No criador, Baixar › <b>SVG</b>: cada lâmina em vetor, com o <b>texto como texto</b> (a fonte, o peso, o espaçamento) e as fotos embutidas. No Figma, no Illustrator ou no Inkscape, dá para editar.',
+    'Baixar › <b>Pacote para editar</b>: um ZIP com os SVGs, os PNGs, o PDF, as fotos originais com o crédito, as logos do manual em SVG, a legenda e um LEIAME com as cores da peça, as fontes e o caminho de volta para o Studio.',
+    '<b>Figma</b>: na página da publicação, ligue o frame (ou a seção com as lâminas do carrossel) e use <b>Puxar do Figma</b>: a arte entra como uma versão nova, em PNG e no JPEG de publicação, e passa pela aprovação. O admin conecta o Figma em Configurações › Integrações (o token pessoal vai para o Vault).',
+    '<b>Canva</b> e outros: arraste as artes prontas para a página da publicação; abre Trocar as artes com elas.',
+    'O PDF do pacote leva as lâminas como imagem: para mudar o texto fora do Studio, use os SVGs.',
+    'Precisa da migração <code>db/studio-1.5.0_editar_fora.sql</code> e da Edge Function <code>studio-instagram</code> atualizada.'
+  ] },
   { versao: '1.4.0', data: 'dezembro de 2026', titulo: 'Os modelos novos, as versões e o comentário no ponto', itens: [
     '<b>18 modelos novos</b>: as máscaras do manual (faixa embaixo ou em cima, foto emoldurada, cartão chapado, foto ao lado, o story e o <b>banner do LinkedIn</b>, em 1584 × 396), a sequência de stories, as caixinhas de pergunta e de contagem regressiva, a capa de destaque, mito ou verdade, A ou B, linha do tempo, termo da semana, checklist, problema e solução, dado com gráfico, a ficha técnica e a equipe do projeto, a citação de artigo, a agenda da semana, o resultado da seleção e o kit de Reels.',
     '<b>Editar no próprio slide</b>: no criador, clique num texto da prévia e escreva ali mesmo. O painel acompanha.',

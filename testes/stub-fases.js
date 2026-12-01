@@ -277,3 +277,39 @@ RPCS_EXTRA.studio_comentarios_devolver = ({ p_ids }) => {
   let n = 0; for (const c of D.studio_comentarios) if ((p_ids || []).includes(c.id) && !c.resolvido_em){ c.devolvido_em = agora(); n++; }
   return r({ status: 'ok', marcados: n });
 };
+
+/* ================= 1.5.0: editar fora (o Figma) =================
+   As ações do Figma entram na mesma Edge Function: o stub embrulha a de
+   antes. Com window.__teste.figma: o Figma já conectado. */
+Object.assign(D.studio_config[0], { figma_usuario: T().figma ? 'neurodynamics' : null, figma_conectado_em: T().figma ? dia(-3) : null, figma_conectado_por: T().figma ? 'Ana Figueiredo' : null });
+Object.assign(QUEM, { figma_estado: c => c.pode.acessar, figma_conectar: c => c.papel === 'admin', figma_desconectar: c => c.papel === 'admin', figma_puxar: c => c.pode.acessar });
+const igAntes = FUNCOES['studio-instagram'];
+FUNCOES['studio-instagram'] = (corpo) => {
+  if (!String(corpo.acao || '').startsWith('figma_')) return igAntes(corpo);
+  const c = conta(), cfg = D.studio_config[0];
+  if (!QUEM[corpo.acao](c)) return erroHttp(403, { status: 'sem_permissao' });
+  switch (corpo.acao){
+    case 'figma_estado': return r({ status: 'ok', conectado: !!cfg.figma_usuario, usuario: cfg.figma_usuario, conectado_em: cfg.figma_conectado_em, conectado_por: cfg.figma_conectado_por });
+    case 'figma_conectar':
+      if (String(corpo.token || '').startsWith('ruim')) return r({ status: 'token_invalido', detalhe: 'O Figma recusou o token.' });
+      Object.assign(cfg, { figma_usuario: 'neurodynamics', figma_conectado_em: agora(), figma_conectado_por: 'Ana Figueiredo' }); return r({ status: 'ok', usuario: 'neurodynamics' });
+    case 'figma_desconectar': Object.assign(cfg, { figma_usuario: null, figma_conectado_em: null, figma_conectado_por: null }); return r({ status: 'ok' });
+    case 'figma_puxar': {
+      const p = pubDe(corpo.publicacao_id); if (!p) return r({ status: 'nao_encontrada' });
+      if (!cfg.figma_usuario) return r({ status: 'sem_figma' });
+      if (!p.figma) return r({ status: 'sem_link' });
+      const m = Date.now().toString(36);
+      const imagens = [1, 2].map(k => ({ caminho: `${p.id}/figma-${m}-0${k}.png`, publicar: `${p.id}/figma-${m}-0${k}.pub.jpg`, largura: 1436, altura: 1796, tipo: 'image/png' }));
+      D.studio_versoes.push({ publicacao_id: p.id, versao: p.versao, imagens: p.imagens, peca: p.peca, legenda: p.legenda, video: p.video || null, guardada_em: agora() });
+      p.imagens = imagens; p.peca = null; p.versao++; if (p.status === 'pronta'){ p.status = 'aprovacao'; p.publicacao_estado = null; }
+      return r({ status: 'ok', versao: p.versao, situacao: p.status, imagens });
+    }
+  }
+};
+RPCS_EXTRA.studio_figma_vincular = ({ p_id, p_link }) => {
+  if (!conta().pode.acessar) return r({ status: 'sem_permissao' });
+  const v = String(p_link || '').trim() || null;
+  if (v && !/^https:\/\/(www\.)?figma\.com\/(design|file|proto|board)\/[A-Za-z0-9]{10,}(\/[^?#\s]*)?\?([^#\s]*&)?node-id=\d+(-|:|%3A)\d+/.test(v)) return r({ status: 'invalido', campo: 'link' });
+  const p = pubDe(p_id); if (!p) return r({ status: 'nao_encontrada' });
+  p.figma = v; return r({ status: 'ok', figma: v });
+};

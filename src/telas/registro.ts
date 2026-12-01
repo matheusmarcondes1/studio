@@ -23,6 +23,12 @@ Object.assign(window, {
   /* as versões e os comentários na arte (1.4.0), na página da publicação */
   painelRevisao: async (pub: Parameters<typeof import('./revisao').painelRevisao>[0], el: HTMLElement) =>
     (await import('./revisao')).painelRevisao(pub, el),
+  /* editar fora (1.5.0): o Figma e o Canva, na página da publicação */
+  painelFora: async (pub: Parameters<typeof import('./fora').painelFora>[0], el: HTMLElement) => (await import('./fora')).painelFora(pub, el),
+  /* editar fora (1.5.0): o SVG de cada lâmina e o pacote para editar */
+  crSvgDaLamina: async (peca: unknown, i: number) => (await import('../exportar/pacote')).crSvgDaLamina(peca as never, i),
+  crBaixarSvg: async () => (await import('../exportar/pacote')).crBaixarSvg(),
+  crBaixarPacote: async (aviso?: (t: string) => void) => (await import('../exportar/pacote')).crBaixarPacote(aviso),
   /* o criador e Subir artes prontas (legado) geram o JPEG de publicação */
   jpegDePublicacao
 });

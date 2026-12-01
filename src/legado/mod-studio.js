@@ -594,7 +594,7 @@ async function stPublicacao(cod){
                 <a class="btn solid mini" href="#/${esc(pub.codigo)}/arte">${ic('imagem')} Criar a arte</a>
                 <button class="btn ghost mini" onclick="stModalArtes('${pub.id}')">${ic('subir')} Subir artes prontas</button></div></div>`}</div>
         </section>
-        ${pub.formato === 'texto' ? '' : '<section class="card rv-painel" id="rv-painel"></section>'}
+        ${pub.formato === 'texto' ? '' : '<section class="card rv-painel" id="rv-painel"></section><section class="card fo-painel" id="fo-painel"></section>'}
         <section class="card st-aprov">${stAprovHTML(pub, validas, aprov)}</section>
         ${(pub.redes || []).includes('instagram') && pub.formato !== 'texto' ? '<section class="card ig-pub" id="ig-pub"></section>' : ''}
         ${redesComo.length || pub.colaboradores || pub.notas ? `<section class="card st-como"><h3>Para quem for publicar</h3>
@@ -619,6 +619,8 @@ async function stPublicacao(cod){
   const arte = pub.imagens?.length ? stArte(pub) : Promise.resolve();
   /* as versões e os comentários na arte (1.4.0), depois que a arte está na tela */
   if ($('#rv-painel')) arte.then(() => painelRevisao(pub, $('#rv-painel'))).catch(e => console.error(e));
+  /* editar fora: o Figma e o Canva (1.5.0) */
+  if ($('#fo-painel')) painelFora(pub, $('#fo-painel'));
   /* a publicação automática no Instagram (1.2.0) */
   if ($('#ig-pub')) painelPublicacaoIG(pub, $('#ig-pub'));
 }

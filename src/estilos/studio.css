@@ -274,3 +274,20 @@
 .rv-cmp-leg p.mudou{background:rgba(var(--warn-rgb),.12);border-radius:4px;padding:2px 4px}
 .rv-sem{display:grid;place-items:center;min-height:80px;border:1px dashed var(--line2);border-radius:6px;font-size:12px;color:var(--dim)}
 .rv-dev{border:0;padding:0;margin:4px 0 10px;display:grid;gap:6px}
+
+/* ---- editar fora (1.5.0): o Figma e o Canva ---- */
+.fo-painel{padding:16px 18px;display:grid;gap:12px}
+.fo-painel h3{display:flex;gap:8px;align-items:center;margin:0}
+:is(.fo-painel,.int-figma) .ic{width:16px;height:16px;flex:none;vertical-align:-3px}
+.fo-bloco{display:grid;gap:6px}
+.fo-tit{display:flex;gap:6px;align-items:center;margin:0;font-weight:600;font-size:13.5px}
+.fo-linha{display:flex;gap:6px;align-items:center}
+.fo-linha input{flex:1;min-width:0}
+.fo-solta{display:flex;gap:10px;align-items:center;padding:14px;border:1.5px dashed var(--line2);border-radius:var(--r-sm);cursor:pointer;font-size:13px}
+.fo-solta.on{border-color:var(--syn-borda);background:rgba(var(--tom),.04)}
+.fo-solta .ic{width:20px;height:20px}
+.int-figma{display:grid;gap:8px}
+.int-figma h3{display:flex;gap:8px;align-items:center;margin:0}
+/* no celular, os painéis novos não passam da largura da coluna */
+.fo-painel,.rv-painel{grid-template-columns:minmax(0,1fr);min-width:0}
+.fo-linha input{width:100%}
