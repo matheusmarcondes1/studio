@@ -22,11 +22,11 @@
    Veio do SOMA (membro/testes/studio.mjs, 2.31.1) com o Studio: o mesmo
    teste, no arnês do Studio (testes/soma/compat.mjs). A imprensa do site
    ficou no SOMA, e o teste dela também. Rode com node testes/rodar.mjs. */
-import { chromium } from 'playwright';
+import { navegador } from '../ajuda.mjs';
 import { BASE, mapear, preparar } from './compat.mjs';
 /* Ana (admin); alguém sem grupo do Studio; alguém no grupo de acesso (Sinais) */
 const stubAdmin = 'ana', stubFora = 'diego', stubMembro = 'bruno';
-const nav = await chromium.launch({ executablePath:'/opt/pw-browsers/chromium' });
+const nav = await navegador();
 
 let falhas = 0;
 function confere(nome, ok, detalhe){

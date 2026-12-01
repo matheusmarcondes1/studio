@@ -7,10 +7,10 @@
      4. os botões continuam mudando a ordem (alternativa ao arrastar).
    Veio do SOMA (membro/testes/studio-laminas.mjs, 2.31.1) com o Studio: o mesmo
    teste, no arnês do Studio (testes/soma/compat.mjs). Rode com node testes/rodar.mjs. */
-import { chromium } from 'playwright';
+import { navegador } from '../ajuda.mjs';
 import { BASE, mapear, preparar } from './compat.mjs';
 const PREP = { conta: 'ana' };
-const nav = await chromium.launch({ executablePath:'/opt/pw-browsers/chromium' });
+const nav = await navegador();
 let falhas = 0;
 function confere(nome, ok, detalhe){
   console.log(`${ok ? '  ok ' : 'FALHA'}  ${nome}${ok || detalhe === undefined ? '' : '  → ' + JSON.stringify(detalhe)}`);

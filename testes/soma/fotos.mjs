@@ -12,11 +12,11 @@
    do Studio (a avaliação e o criador), no arnês do Studio (testes/soma/
    compat.mjs). A galeria da Marca e os endereços antigos ficaram no SOMA,
    com o teste deles. Rode com node testes/rodar.mjs. */
-import { chromium } from 'playwright';
+import { navegador } from '../ajuda.mjs';
 import { BASE, mapear, preparar } from './compat.mjs';
 /* uma imagem de verdade, com CORS, no lugar das fotos dos bancos */
 const JPG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAQABABAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AKp//9k=', 'base64');
-const nav = await chromium.launch({ executablePath:'/opt/pw-browsers/chromium' });
+const nav = await navegador();
 let falhas = 0, checks = 0;
 function confere(nome, ok, detalhe){
   checks++; console.log(`${ok ? '  ok ' : 'FALHA'}  ${nome}${ok || detalhe === undefined ? '' : ' → ' + JSON.stringify(detalhe)}`);
