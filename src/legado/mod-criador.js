@@ -43,7 +43,8 @@ const CR_TAMANHOS = {
   paisagem:  { l:'Paisagem 1,91:1',      w:1200, h:628,  onde:'LinkedIn e X, imagem larga',     formato:'imagem' },
   thumb:     { l:'Thumbnail 16:9',       w:1280, h:720,  onde:'YouTube',                        formato:'peca_video' },
   video:     { l:'Vídeo 16:9 Full HD',   w:1920, h:1080, onde:'Vídeo horizontal',               formato:'peca_video' },
-  video_v:   { l:'Vídeo 9:16 Full HD',   w:1080, h:1920, onde:'Vídeo vertical',                 formato:'peca_video' }
+  video_v:   { l:'Vídeo 9:16 Full HD',   w:1080, h:1920, onde:'Vídeo vertical',                 formato:'peca_video' },
+  banner:    { l:'Banner do LinkedIn 4:1', w:1584, h:396, onde:'A capa do perfil e da página no LinkedIn', formato:'imagem' }
 };
 /* a resolução da exportação: Instagram guarda até 1440 de largura; a
    máxima é para arquivo e impressão (e o 4K de vídeo) */
@@ -503,10 +504,16 @@ function crLarguraTexto(ctx, txt, o){
   ctx.save(); const { linhas } = crLinhas(ctx, txt, o); ctx.restore();
   return linhas.reduce((m, l) => Math.max(m, l.w), 0);
 }
+/* a edição direta no slide (1.4.0): enquanto a prévia grande é pintada,
+   cada texto escrito anota a sua área; depois, o criador acha de que
+   campo veio cada área e o clique no texto abre o editor ali */
+let crAreas = null;
+const crAnotaArea = (txt, x, y, w, h) => { if (crAreas && String(txt ?? '').trim()) crAreas.push({ txt: String(txt), x, y, w, h }); };
 function crEscreve(ctx, txt, o){
   if (!String(txt ?? '').trim()) return o.y;
   ctx.save();
   const { linhas, sp } = crLinhas(ctx, txt, o);
+  crAnotaArea(txt, o.x, o.y, o.maxL, linhas.length * o.lh);
   ctx.textBaseline = 'alphabetic';
   let base = o.y + o.lh * .79;
   const tam = parseFloat(String(o.fonte).split(' ')[1]) || o.lh;
@@ -574,6 +581,7 @@ function crOlho(ctx, g, txt, x, y, o = {}){
   const op = { fonte: crFonte(600, tam), lh: tam * 1.42, esp: tam * .16, caixaAlta: true, maxL: maxL - lado - gap };
   ctx.save();
   const { linhas, sp } = crLinhas(ctx, txt, op);
+  crAnotaArea(txt, x, y, maxL, linhas.length * op.lh);
   const textoDe = ln => ln.pals.map(p => p.segs.map(s2 => s2.t).join('')).join(' ');
   const w0 = linhas[0]?.w || 0;
   const xq = al === 'direita' ? x + maxL - w0 - gap - lado : al === 'centro' ? x + (maxL - w0 - gap - lado) / 2 : x;
@@ -1614,6 +1622,232 @@ function crLCartela(ctx, g, c){
    campos: [chave, rótulo, tipo, dica]. Tipos: texto, area, lista
    (um item por linha), data, sel:<a|b>. fotos: [chave, rótulo, modos].
    ============================================================ */
+/* ============================================================
+   OS LEIAUTES DA 1.4.0
+   As sete máscaras do manual (templates/social/FeedFotoMascaras.html)
+   e os leiautes dos modelos para o Instagram: A ou B, linha do tempo,
+   checklist, gráfico, ficha, caixinha (pergunta e contagem) e a capa
+   de destaque. Superfícies chapadas na família, sem degradê.
+   ============================================================ */
+/* o bloco de texto das máscaras: a logo e o eyebrow no alto, o título e
+   o subtítulo ancorados embaixo (o mesmo da faixa) */
+function crBlocoMascara(ctx, g0, c, x, topo, larg, fim, compacto, uu){
+  const g = uu ? { ...g0, u: uu } : g0;
+  const u = g.u, alt = Math.round(crAltLogo(g) * (compacto ? .8 : 1));
+  let lw = 0;
+  if (g.estilo.logo !== 'nenhum') lw = crMarcas(ctx, g, x, topo, alt, g.fg);
+  let topoTexto = topo + alt;
+  if (c.olho){
+    const tamO = compacto ? 15 : 20, lhO = u * tamO * 1.42, livre = larg - (lw ? lw + u * 40 : 0);
+    topoTexto = Math.max(topoTexto, crOlho(ctx, g, c.olho, x + larg - livre, topo + (alt - lhO) / 2, { tam: tamO, maxL: livre, alinhar:'direita' }));
+  }
+  const sub = crApoioOp(g, { tam: compacto ? 22 : crVertical(g) ? 34 : 29, x, maxL: Math.min(larg, u * 860), alinhar:'esquerda' });
+  const hSub = c.sub ? crAltura(ctx, c.sub, sub) : 0, gap = c.sub ? u * (compacto ? 10 : 22) : 0;
+  const tit = crTitulo(ctx, g, c.titulo, u * (compacto ? 48 : crVertical(g) ? 76 : 64), fim - topoTexto - u * (compacto ? 18 : 40) - hSub - gap, { x, maxL: larg, alinhar:'esquerda' });
+  const hTit = crAltura(ctx, c.titulo, tit);
+  crEscreve(ctx, c.titulo, { ...tit, y: fim - hSub - gap - hTit });
+  if (c.sub) crEscreve(ctx, c.sub, { ...sub, y: fim - hSub });
+}
+const CR_MASCARAS = { baixo:'Faixa embaixo', cima:'Faixa em cima', moldura:'Foto emoldurada', cartao:'Cartão chapado', lado:'Foto ao lado' };
+function crLMascara(ctx, g, c, lam){
+  const u = g.u, W = g.W, H = g.H, largo = W / H > 1.2;
+  let m = c.mascara in CR_MASCARAS ? c.mascara : 'baixo';
+  if (largo && m !== 'cartao') m = 'lado';
+  const fundo = g.t.fundo[0], p = Math.round(W * .08), r18 = u * 18, mg = u * 48;
+  let fim = H - Math.round(W * .07);
+  if (g.T.seguro) fim = Math.min(fim, g.base - u * 24);
+  if (m === 'baixo'){
+    const fh = Math.round(H * (crVertical(g) ? .55 : .57));
+    crFaixaFoto(ctx, g, lam, 0, 0, W, fh, 0);
+    crBlocoMascara(ctx, g, c, p, fh + Math.round(W * .064), W - p * 2, fim);
+  } else if (m === 'cima'){
+    const th = Math.round(H * (crVertical(g) ? .45 : .47));
+    crFaixaFoto(ctx, g, lam, 0, th, W, H - th, 0);
+    crBlocoMascara(ctx, g, c, p, Math.max(g.topo, Math.round(W * .07)), W - p * 2, th - Math.round(W * .06));
+  } else if (m === 'moldura'){
+    const fh = Math.round(H * .53);
+    crFaixaFoto(ctx, g, lam, mg, mg, W - mg * 2, fh, r18);
+    crBlocoMascara(ctx, g, c, p, mg + fh + u * 56, W - p * 2, fim);
+  } else if (m === 'cartao'){
+    crFaixaFoto(ctx, g, lam, 0, 0, W, H, 0);
+    const ch = Math.round(largo ? H - mg * 2 : H * (crVertical(g) ? .36 : .385)), cw = largo ? Math.round(W * .5) : W - mg * 2;
+    const cx = largo ? W - mg - cw : mg, cy = largo ? mg : Math.min(H - mg - ch, (g.T.seguro ? g.base : H - mg) - ch);
+    ctx.fillStyle = fundo; crRetArred(ctx, cx, cy, cw, ch, r18); ctx.fill();
+    crBlocoMascara(ctx, g, c, cx + u * 56, cy + u * 52, cw - u * 112, cy + ch - u * 56, largo);
+  } else {
+    /* foto ao lado; no banner (4:1), os 560 px da esquerda ficam sob a foto do perfil: a foto vai ali */
+    const banner = W / H > 3, fw = Math.round(W * (banner ? .354 : .463));
+    crFaixaFoto(ctx, g, lam, 0, 0, fw, H, 0);
+    const uu = banner ? H / 396 : u, pl = uu * 64, pt = uu * (banner ? 44 : 64);
+    crBlocoMascara(ctx, g, c, fw + pl, pt, W - fw - pl - uu * (banner ? 80 : 64), H - uu * (banner ? 44 : 72), largo, banner ? uu : null);
+  }
+}
+
+/* A OU B, MITO OU VERDADE: dois cartões, cada um com o rótulo grande e o texto */
+function crLComparar(ctx, g, c){
+  const u = g.u, largo = g.W / g.H > 1.2, gap = u * 28;
+  const olhoH = c.olho ? g.u * 23 * 1.42 + u * 30 : 0;
+  const tit = crTitulo(ctx, g, c.titulo, u * 72, (g.y1 - g.y0) * .26, { peso:700, lhF:1.04 });
+  const hTit = c.titulo ? crAltura(ctx, c.titulo, tit) + u * 44 : 0;
+  let y = g.y0;
+  if (c.olho) y = crOlho(ctx, g, c.olho, g.x0, y) + u * 30;
+  if (c.titulo) y = crEscreve(ctx, c.titulo, { ...tit, y }) + u * 44;
+  const disp = g.y1 - y; void hTit; void olhoH;
+  const lados = [[c.a || 'A', c.a_txt], [c.b || 'B', c.b_txt]];
+  const cw = largo ? (g.larg - gap) / 2 : g.larg, ch = largo ? disp : (disp - gap) / 2;
+  lados.forEach(([rot, txt], k) => {
+    const cx = g.x0 + (largo ? k * (cw + gap) : 0), cy = y + (largo ? 0 : k * (ch + gap));
+    ctx.fillStyle = k ? g.ac : crRgba(g.fg, .07); crRetArred(ctx, cx, cy, cw, ch, u * 22); ctx.fill();
+    const corRot = k ? g.sobreAc : g.acT, corTxt = k ? g.sobreAc : g.fg;
+    const pad = u * 44, tamR = Math.min(u * 92, crCorpoQueCabe(ctx, rot, cw - pad * 2, 800, u * 92));
+    crEscreve(ctx, rot, { fonte: crFonte(800, tamR), lh: tamR * 1.02, cor: corRot, maxL: cw - pad * 2, x: cx + pad, y: cy + pad, esp: -tamR * .02, caixaAlta: g.estilo.caixaAlta });
+    if (txt){
+      const op = crApoioOp(g, { tam: 32, x: cx + pad, maxL: cw - pad * 2, alinhar:'esquerda', cor: corTxt });
+      const tx = crEncaixa(ctx, txt, u * 34, { peso: 500, lhF: 1.36, fam: '"Instrument Sans"', maxL: cw - pad * 2, maxA: ch - pad * 2 - tamR * 1.3,
+        x: cx + pad, cor: corTxt, alinhar:'esquerda', corD: op.corD, destaque: op.destaque, fundoD: op.fundoD, sobreD: op.sobreD });
+      crEscreve(ctx, txt, { ...tx, y: cy + pad + tamR * 1.02 + u * 22 });
+    }
+  });
+}
+
+/* LINHA DO TEMPO: "1952 — Copenhague: o primeiro…" ao longo de uma linha */
+function crLLinha(ctx, g, c){
+  const u = g.u, itens = crItens(c.itens).slice(0, 7);
+  let y = g.y0;
+  if (c.olho) y = crOlho(ctx, g, c.olho, g.x0, y) + u * 30;
+  if (c.titulo){ const tit = crTitulo(ctx, g, c.titulo, u * 70, (g.y1 - g.y0) * .24, { peso:700, lhF:1.04 }); y = crEscreve(ctx, c.titulo, { ...tit, y }) + u * 50; }
+  const xl = g.x0 + u * 12, xt = g.x0 + u * 64, larg = g.larg - u * 64;
+  const monta = k => ({ ano: { fonte: crFonte(800, u * 46 * k), lh: u * 46 * k * 1.1, cor: g.acT, maxL: larg, x: xt },
+    txt: { ...crApoioOp(g, { tam: 30 * k, x: xt, maxL: larg, alinhar:'esquerda' }), cor: g.fg }, gap: u * 34 * k });
+  const altura = o => itens.reduce((t, it) => { const [a, b] = crPartes(it); return t + o.ano.lh + (b ? crAltura(ctx, b, o.txt) : 0) + o.gap; }, 0);
+  let k = 1.15, op = monta(k);
+  while (k > .5 && altura(op) > g.y1 - y){ k -= .05; op = monta(k); }
+  const y0 = y;
+  ctx.fillStyle = crRgba(g.fg, .22); ctx.fillRect(xl - Math.max(1, u * 1.5), y0 + op.ano.lh * .5, Math.max(2, u * 3), Math.max(0, altura(op) - op.gap - op.ano.lh * .5));
+  itens.forEach(it => {
+    const [a, b] = crPartes(it);
+    ctx.fillStyle = g.ac; ctx.beginPath(); ctx.arc(xl, y + op.ano.lh * .5, u * 12, 0, Math.PI * 2); ctx.fill();
+    let yy = crEscreve(ctx, a, { ...op.ano, y });
+    if (b) yy = crEscreve(ctx, b, { ...op.txt, y: yy });
+    y = yy + op.gap;
+  });
+}
+
+/* CHECKLIST: cada item com a caixa marcada */
+function crLChecklist(ctx, g, c){
+  const u = g.u, itens = crItens(c.itens).slice(0, 8);
+  const olhoH = c.olho ? g.u * 23 * 1.42 + u * 30 : 0;
+  const tit = crTitulo(ctx, g, c.titulo, u * 72, (g.y1 - g.y0) * .3, { peso:700, lhF:1.04 });
+  const hTit = c.titulo ? crAltura(ctx, c.titulo, tit) + u * 48 : 0;
+  const lado = u * 46, xt = g.x0 + lado + u * 30;
+  const monta = k => ({ ...crApoioOp(g, { tam: 36 * k, x: xt, maxL: g.larg - lado - u * 30, alinhar:'esquerda' }), cor: g.fg, gap: u * 30 * k });
+  const altura = o => itens.reduce((t, it) => t + Math.max(lado, crAltura(ctx, it, o)) + o.gap, 0);
+  let k = 1.1, op = monta(k);
+  while (k > .5 && altura(op) > g.y1 - g.y0 - olhoH - hTit){ k -= .05; op = monta(k); }
+  let y = crAncora(g, olhoH + hTit + altura(op), .45);
+  if (c.olho) y = crOlho(ctx, g, c.olho, g.x0, y) + u * 30;
+  if (c.titulo) y = crEscreve(ctx, c.titulo, { ...tit, y }) + u * 48;
+  itens.forEach(it => {
+    const cy = y + (op.lh - lado) / 2;
+    ctx.fillStyle = g.ac; crRetArred(ctx, g.x0, cy, lado, lado, u * 10); ctx.fill();
+    ctx.strokeStyle = g.sobreAc; ctx.lineWidth = Math.max(2, u * 6); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(g.x0 + lado * .26, cy + lado * .52); ctx.lineTo(g.x0 + lado * .44, cy + lado * .7); ctx.lineTo(g.x0 + lado * .76, cy + lado * .32); ctx.stroke();
+    y = Math.max(y + lado, crEscreve(ctx, it, { ...op, y })) + op.gap;
+  });
+}
+
+/* GRÁFICO SIMPLES: barras horizontais de uma série só, na cor do acento,
+   com o valor na ponta. "Rótulo: valor" por linha; a fonte embaixo. */
+const crNumeroDe = s => { const t = String(s).replace(/[^\d,.-]/g, ''); const n = parseFloat(/,\d{1,2}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
+function crLGrafico(ctx, g, c){
+  const u = g.u, linhas = crItens(c.itens).slice(0, 8).map(it => { const m = String(it).match(/^(.+?)[:—–-]\s*([^:—–-]+)$/); return m ? [m[1].trim(), m[2].trim()] : [it, '']; });
+  let y = g.y0;
+  if (c.olho) y = crOlho(ctx, g, c.olho, g.x0, y) + u * 30;
+  if (c.titulo){ const tit = crTitulo(ctx, g, c.titulo, u * 68, (g.y1 - g.y0) * .26, { peso:700, lhF:1.04 }); y = crEscreve(ctx, c.titulo, { ...tit, y }) + u * 50; }
+  const fonteH = c.fonte ? u * 24 * 1.4 + u * 30 : 0;
+  const max = Math.max(...linhas.map(l => crNumeroDe(l[1])), 0) || 1;
+  const passo = Math.min(u * 120, (g.y1 - y - fonteH) / Math.max(1, linhas.length));
+  const barra = Math.max(u * 14, Math.min(u * 34, passo * .32)), rotOp = { fonte: crFonte(600, Math.min(u * 30, passo * .3)), lh: Math.min(u * 30, passo * .3) * 1.2, cor: g.fg, maxL: g.larg, x: g.x0 };
+  const valF = crFonte(700, Math.min(u * 30, passo * .3));
+  ctx.save(); ctx.font = valF; const wVal = Math.max(...linhas.map(l => ctx.measureText(l[1]).width), 0) + u * 16; ctx.restore();
+  linhas.forEach(([rot, val]) => {
+    crEscreve(ctx, rot, { ...rotOp, y, maxLinhas: 1 });
+    const yb = y + rotOp.lh + u * 10, w = Math.max(u * 6, (g.larg - wVal) * crNumeroDe(val) / max);
+    ctx.fillStyle = crRgba(g.fg, .08); ctx.fillRect(g.x0, yb, g.larg - wVal, barra);
+    ctx.fillStyle = g.ac; ctx.fillRect(g.x0, yb, w, barra);
+    ctx.save(); ctx.font = valF; ctx.fillStyle = g.acT; ctx.textBaseline = 'middle'; ctx.fillText(val, g.x0 + w + u * 14, yb + barra / 2); ctx.restore();
+    y += passo;
+  });
+  if (c.fonte) crEscreve(ctx, c.fonte, { ...crApoioOp(g, { tam: 22 }), y: g.y1 - u * 24 * 1.4 });
+}
+
+/* FICHA: "Rótulo: valor" em duas colunas (ficha técnica, a equipe, a
+   agenda da semana). Sem rótulo, vira uma lista de nomes (o resultado
+   do processo seletivo), em duas colunas quando é longa. */
+function crLFicha(ctx, g, c){
+  const u = g.u, itens = crItens(c.itens).slice(0, 16), pares = itens.map(crPartes), comRot = pares.some(p => p[1]);
+  let y = g.y0;
+  if (c.olho) y = crOlho(ctx, g, c.olho, g.x0, y) + u * 30;
+  if (c.titulo){ const tit = crTitulo(ctx, g, c.titulo, u * 70, (g.y1 - g.y0) * .26, { peso:700, lhF:1.04 }); y = crEscreve(ctx, c.titulo, { ...tit, y }) + u * 46; }
+  const fim = g.y1 - (c.corpo ? u * 28 * 1.42 * 2 + u * 24 : 0);
+  if (!comRot){
+    const cols = itens.length > 8 ? 2 : 1, porCol = Math.ceil(itens.length / cols), cw = (g.larg - (cols - 1) * u * 40) / cols;
+    const tam = Math.min(u * 46, (fim - y) / Math.max(1, porCol) / 1.7);
+    const y1 = y + Math.max(0, (fim - y - porCol * tam * 1.7) * .25);
+    itens.forEach((it, n) => {
+      const col = Math.floor(n / porCol), lin = n % porCol, x = g.x0 + col * (cw + u * 40), yy = y1 + lin * tam * 1.7;
+      ctx.fillStyle = g.ac; ctx.fillRect(x, yy + tam * .55, u * 18, Math.max(2, u * 5));
+      crEscreve(ctx, it, { fonte: crFonte(600, tam), lh: tam * 1.25, cor: g.fg, maxL: cw - u * 36, x: x + u * 36, y: yy, maxLinhas: 1 });
+    });
+  } else {
+    const rotW = g.larg * .34, tam = Math.min(u * 38, (fim - y) / Math.max(1, pares.length) / 2.1);
+    const y1 = y + Math.max(0, (fim - y - pares.length * tam * 2.1) * .25);
+    pares.forEach(([a, b], n) => {
+      const yy = y1 + n * tam * 2.1;
+      crEscreve(ctx, a, { fonte: crFonte(600, tam * .82), lh: tam * 1.2, cor: g.fg2, maxL: rotW - u * 20, x: g.x0, y: yy + tam * .08, esp: tam * .08, caixaAlta: true, maxLinhas: 1 });
+      crEscreve(ctx, b, { fonte: crFonte(500, tam, '"Instrument Sans"'), lh: tam * 1.2, cor: g.fg, maxL: g.larg - rotW, x: g.x0 + rotW, y: yy, maxLinhas: 1 });
+      if (n < pares.length - 1){ ctx.fillStyle = crRgba(g.fg, .12); ctx.fillRect(g.x0, yy + tam * 1.65, g.larg, Math.max(1, u * 1.5)); }
+    });
+  }
+  if (c.corpo) crEscreve(ctx, c.corpo, { ...crApoioOp(g, { tam: 26 }), y: g.y1 - crAltura(ctx, c.corpo, crApoioOp(g, { tam: 26 })) });
+}
+
+/* CAIXINHA: o stories de pergunta ou de contagem regressiva. O espaço do
+   adesivo fica vazio (o adesivo entra no app do Instagram). */
+function crLCaixinha(ctx, g, c){
+  const u = g.u, contagem = c.tipo === 'contagem';
+  let y = g.y0 + (g.y1 - g.y0) * .08;
+  if (c.olho) y = crOlho(ctx, g, c.olho, g.x0, y) + u * 30;
+  const tit = crTitulo(ctx, g, c.titulo, u * 84, (g.y1 - g.y0) * .3, { peso:700, lhF:1.04 });
+  y = crEscreve(ctx, c.titulo, { ...tit, y }) + u * 30;
+  if (c.sub) y = crEscreve(ctx, c.sub, { ...crApoioOp(g), y }) + u * 30;
+  const h = u * (contagem ? 300 : 360), w = Math.min(g.larg, u * 820), x = g.alinhar === 'centro' ? g.x0 + (g.larg - w) / 2 : g.x0;
+  const yc = Math.max(y + u * 30, Math.min(g.y1 - h - u * 80, g.y0 + (g.y1 - g.y0) * .5));
+  ctx.setLineDash([u * 18, u * 14]); ctx.strokeStyle = crRgba(g.fg, .4); ctx.lineWidth = Math.max(2, u * 3);
+  crRetArred(ctx, x, yc, w, h, u * 36); ctx.stroke(); ctx.setLineDash([]);
+  if (contagem && c.data){
+    const d = new Date(c.data + 'T12:00:00');
+    if (!isNaN(d)) crEscreve(ctx, `${d.getDate()} de ${CR_MESES[d.getMonth()]}`, { fonte: crFonte(700, u * 40), lh: u * 52, cor: g.acT, maxL: w, x, y: yc + h + u * 30, alinhar: g.alinhar === 'centro' ? 'centro' : 'esquerda' });
+  }
+}
+
+/* A CAPA DE DESTAQUE: o símbolo ou uma palavra no centro, que é o que o
+   Instagram recorta no círculo do destaque */
+function crLDestaque(ctx, g, c){
+  const u = g.u, cx = g.W / 2, cy = g.H / 2, r = Math.min(g.W, g.H) * .3;
+  ctx.fillStyle = g.ac; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  if (c.simbolo !== 'texto' && crMarca.simbolo){
+    const alt = r * .9, w = crLarguraLogo('simbolo', alt);
+    crLogo(ctx, 'simbolo', cx - w / 2, cy - alt / 2, alt, g.sobreAc);
+  } else {
+    const txt = String(c.titulo || 'NRO').slice(0, 14), tam = Math.min(r * .62, crCorpoQueCabe(ctx, txt, r * 1.5, 800, r * .62));
+    ctx.save(); ctx.font = crFonte(800, tam); ctx.fillStyle = g.sobreAc; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(g.estilo.caixaAlta ? txt.toUpperCase() : txt, cx, cy + tam * .04); ctx.restore();
+  }
+  if (c.titulo && c.simbolo !== 'texto')
+    crEscreve(ctx, c.titulo, { fonte: crFonte(700, u * 46), lh: u * 56, cor: g.fg, maxL: g.larg, x: g.x0, y: cy + r + u * 60, alinhar: 'centro' });
+}
+
 const CR_LAYOUTS = {
   faixa:    { l:'Foto e faixa', d:'O principal: a foto como está e a faixa chapada da família, com a logo, o eyebrow à direita, o título e o subtítulo', desenha: crLFaixa, semMoldura:true,
               campos:[['olho','Eyebrow (à direita)','texto'],['titulo','Título','area'],['sub','Subtítulo','area']],
@@ -1666,10 +1900,28 @@ const CR_LAYOUTS = {
               campos:[['titulo','Nome','texto'],['sub','Cargo','texto']], fotos:[] },
   cartela:  { l:'Cartela de título', d:'Para vídeo: a logo e o eyebrow no alto, o título e o apoio à esquerda (os takes do meio do Reel)', desenha: crLCartela, semMoldura:true,
               campos:[['olho','Olho','texto'],['titulo','Título','area'],['sub','Apoio','area']],
-              fotos:[['foto','Foto',['nenhuma','fundo']]] }
+              fotos:[['foto','Foto',['nenhuma','fundo']]] },
+  /* 1.4.0 */
+  mascara:  { l:'Máscara com foto', d:'As sete máscaras do manual: faixa embaixo ou em cima, foto emoldurada, cartão chapado, foto ao lado (e o banner)', desenha: crLMascara, semMoldura:true,
+              campos:[['mascara','Máscara','sel:baixo|cima|moldura|cartao|lado'],['olho','Eyebrow (à direita)','texto'],['titulo','Título','area'],['sub','Subtítulo','area']],
+              fotos:[['foto','Foto',['mascara']]] },
+  comparar: { l:'A ou B', d:'Dois lados: mito ou verdade, TC ou ressonância, antes e depois', desenha: crLComparar,
+              campos:[['olho','Rótulo','texto'],['titulo','Pergunta','area'],['a','Lado A','texto'],['a_txt','Texto do lado A','area'],['b','Lado B','texto'],['b_txt','Texto do lado B','area']], fotos:[] },
+  linha:    { l:'Linha do tempo', d:'Datas e marcos: “1952 — Copenhague: …”', desenha: crLLinha,
+              campos:[['olho','Rótulo','texto'],['titulo','Título','area'],['itens','Marcos (“data — o que houve”)','lista']], fotos:[] },
+  checklist:{ l:'Checklist', d:'O que levar, o que conferir: cada item marcado', desenha: crLChecklist,
+              campos:[['olho','Rótulo','texto'],['titulo','Título','area'],['itens','Itens','lista']], fotos:[] },
+  grafico:  { l:'Gráfico simples', d:'Um dado com barras: “Rótulo: valor” por linha', desenha: crLGrafico,
+              campos:[['olho','Rótulo','texto'],['titulo','Título','area'],['itens','Barras (“rótulo: valor”)','lista'],['fonte','Fonte do dado','texto']], fotos:[] },
+  ficha:    { l:'Ficha', d:'“Rótulo: valor” em duas colunas (ficha técnica, equipe, agenda), ou uma lista de nomes', desenha: crLFicha,
+              campos:[['olho','Rótulo','texto'],['titulo','Título','area'],['itens','Linhas (“rótulo: valor”)','lista'],['corpo','Nota','area']], fotos:[] },
+  caixinha: { l:'Caixinha', d:'Stories com o espaço do adesivo de pergunta ou de contagem regressiva', desenha: crLCaixinha,
+              campos:[['olho','Olho','texto'],['titulo','Chamada','area'],['sub','Apoio','area'],['tipo','Adesivo','sel:pergunta|contagem'],['data','Data (contagem)','data']], fotos:[] },
+  destaque: { l:'Capa de destaque', d:'O símbolo ou uma palavra no centro, para os destaques do perfil', desenha: crLDestaque, semMoldura:true,
+              campos:[['titulo','Nome do destaque','texto'],['simbolo','No centro','sel:simbolo|texto']], fotos:[] }
 };
 const CR_MODOS = { fundo:'De fundo', topo:'Em faixa, em cima', nenhuma:'Sem foto', moldura:'Em moldura', arco:'Arco',
-  circulo:'Círculo', quadro:'Quadro', tela:'Na tela', logo:'Logo', lado:'Ao lado' };
+  circulo:'Círculo', quadro:'Quadro', tela:'Na tela', logo:'Logo', lado:'Ao lado', mascara:'Na máscara' };
 
 /* ============================================================
    OS MODELOS
@@ -1766,6 +2018,74 @@ const CR_MODELOS = {
     laminas:[ crL('barra', { titulo:'Ana Figueiredo', sub:'Gerente de projeto, NeuroDynamics' }) ] },
   cartela: { tamanhos:['video','video_v','thumb'], estilo:{ tema:'cortex', decoracao:'nenhuma' },
     laminas:[ crL('cartela', { olho:'Episódio 03', titulo:'Do protótipo à pista', sub:'Uma série sobre o caminho até o Cybathlon' }) ] },
+  /* 1.4.0: as máscaras do manual e os modelos para o Instagram */
+  mascaras: { tamanhos:['feed','quadrado','stories','banner'], estilo:{ tema:'cortex', decoracao:'nenhuma', grade:false },
+    laminas:[ crL('mascara', { mascara:'baixo', olho:'Laboratório', titulo:'Da bancada à clínica.', sub:'Pesquisa traduzida em protótipos que funcionam e resultados mensuráveis.' }, { foto:{ modo:'mascara' } }) ],
+    legenda: c => `${String(c.titulo || '').replace(/\*/g, '')}\n\n${c.sub || ''}\n\n${CR_HASH}` },
+  destaque: { tamanhos:['stories'], estilo:{ tema:'cortex', decoracao:'nenhuma', grade:false, logo:'nenhum', rodape:'' },
+    laminas:[ crL('destaque', { titulo:'Projetos', simbolo:'simbolo' }) ] },
+  sequencia_stories: { tamanhos:['stories'], estilo:{ tema:'void', decoracao:'nenhuma' },
+    laminas:[
+      crL('capa', { olho:'Você sabia?', titulo:'O seu músculo pode *pedalar* sozinho.', sub:'Toque para ver como.' }, { foto:{ modo:'fundo' } }),
+      crL('texto', { olho:'Como funciona', titulo:'Eletrodos na pele, estímulos no ritmo certo', corpo:'A estimulação elétrica funcional faz o músculo contrair na hora exata da pedalada.' }),
+      crL('cta', { titulo:'Quer ver de perto?', sub:'O vídeo completo está no nosso perfil.', site:'' }) ] },
+  pergunta: { tamanhos:['stories'], estilo:{ tema:'cortex', decoracao:'nenhuma', alinhar:'centro' },
+    laminas:[ crL('caixinha', { olho:'Caixinha', titulo:'O que você quer saber sobre *neurotecnologia*?', sub:'Respondemos nos próximos stories.', tipo:'pergunta' }) ] },
+  contagem: { tamanhos:['stories'], estilo:{ tema:'void', decoracao:'nenhuma', alinhar:'centro' },
+    laminas:[ crL('caixinha', { olho:'Falta pouco', titulo:'Demo Day NeuroDynamics', sub:'Ative o lembrete.', tipo:'contagem', data:'' }) ] },
+  mito_verdade: { tamanhos:['feed','quadrado','documento'], estilo:{ tema:'void', decoracao:'nenhuma' },
+    laminas:[
+      crL('capa', { olho:'Mito ou verdade', titulo:'Três ideias sobre *reabilitação* que ouvimos toda semana', sub:'Arraste e confira.' }, { foto:{ modo:'nenhuma' } }),
+      crL('comparar', { olho:'01', titulo:'“Quem tem lesão medular não pode fazer exercício.”', a:'Mito', a_txt:'Com estimulação elétrica e o equipamento certo, o exercício é possível e recomendado.', b:'Na prática', b_txt:'Atletas com lesão medular competem no Cybathlon pedalando.' }),
+      crL('comparar', { olho:'02', titulo:'“Tecnologia assistiva é cara demais.”', a:'Em parte', a_txt:'Há soluções caras, mas a pesquisa pública busca versões acessíveis.', b:'O que fazemos', b_txt:'Projetamos com peças nacionais e custo em mente desde o início.' }),
+      crL('cta', { titulo:'Salve e compartilhe', sub:'Mais conteúdo como este no perfil.', site:'' }) ],
+    legenda: c => `${String(c.titulo || '').replace(/\*/g, '')}\n\nArraste para conferir.\n\n${CR_HASH} #MitoOuVerdade` },
+  a_ou_b: { tamanhos:['feed','quadrado','stories'], estilo:{ tema:'cortex', decoracao:'nenhuma' },
+    laminas:[ crL('comparar', { olho:'A ou B', titulo:'TC ou ressonância?', a:'TC', a_txt:'Raios X em fatias: rápida, ótima para osso e para a urgência.', b:'Ressonância', b_txt:'Campo magnético, sem radiação: detalhe fino de tecidos moles e do cérebro.' }) ],
+    legenda: c => `${String(c.titulo || '').replace(/\*/g, '')}\n\n${c.a || 'A'}: ${c.a_txt || ''}\n${c.b || 'B'}: ${c.b_txt || ''}\n\n${CR_HASH}` },
+  linha_tempo: { tamanhos:['feed','quadrado','documento','stories'], estilo:{ tema:'void', decoracao:'nenhuma' },
+    laminas:[
+      crL('capa', { olho:'Linha do tempo', titulo:'Copenhague, 1952: como nasceu a *UTI*', sub:'Uma epidemia, estudantes e um respirador manual.' }, { foto:{ modo:'nenhuma' } }),
+      crL('linha', { olho:'O que aconteceu', titulo:'Da epidemia à terapia intensiva', itens:'1952 — Pólio em Copenhague: centenas de pacientes sem conseguir respirar\nAgosto — Bjørn Ibsen propõe ventilar pela traqueostomia\nSetembro — estudantes ventilam à mão, em turnos, dia e noite\n1953 — nasce a primeira unidade de terapia intensiva' }),
+      crL('cta', { titulo:'Salve para a próxima aula', sub:'E siga para mais histórias da engenharia médica.', site:'' }) ],
+    legenda: c => `${String(c.titulo || '').replace(/\*/g, '')}\n\n${c.sub || ''}\n\n${CR_HASH} #História` },
+  termo: { tamanhos:['feed','quadrado','stories'], estilo:{ tema:'neuron', decoracao:'nenhuma' },
+    laminas:[ crL('texto', { olho:'Termo da semana', titulo:'Neuroplasticidade', corpo:'A capacidade do sistema nervoso de se reorganizar, criando e fortalecendo conexões. É ela que a reabilitação aproveita.' }) ],
+    legenda: c => `Termo da semana: ${c.titulo || ''}\n\n${c.corpo || ''}\n\n${CR_HASH} #TermoDaSemana` },
+  checklist: { tamanhos:['feed','quadrado','stories'], estilo:{ tema:'void', decoracao:'nenhuma' },
+    laminas:[ crL('checklist', { olho:'Checklist', titulo:'Antes de ligar o protótipo', itens:'Fonte na tensão certa\nAterramento conferido\nFirmware na versão do teste\nRegistro do ensaio aberto\nAlguém do lado' }) ],
+    legenda: c => `${c.titulo || 'Checklist'}\n\n${crItens(c.itens).map(x => '✓ ' + x).join('\n')}\n\nSalve para a próxima bancada.\n\n${CR_HASH}` },
+  problema_solucao: { tamanhos:['feed','quadrado','documento'], estilo:{ tema:'cortex', decoracao:'nenhuma' },
+    laminas:[
+      crL('texto', { olho:'O problema', titulo:'Monitorar a glicose ainda dói', corpo:'Furar o dedo várias vezes ao dia afasta o paciente do controle.' }),
+      crL('texto', { olho:'A solução', titulo:'Um sensor contínuo, sem furos', corpo:'A leitura vai para o celular e chega ao médico como informação pronta para agir.' }),
+      crL('cta', { titulo:'Conheça o projeto', sub:'Todos os detalhes em:', site:'neurodynamics.dev' }) ],
+    legenda: c => `${String(c.titulo || '').replace(/\*/g, '')}\n\n${c.corpo || ''}\n\n${CR_HASH}` },
+  grafico: { tamanhos:['feed','quadrado','stories','paisagem'], estilo:{ tema:'cortex', decoracao:'nenhuma' },
+    laminas:[ crL('grafico', { olho:'Em números', titulo:'Horas de teste em bancada', itens:'2023: 640\n2024: 1.120\n2025: 1.580\n2026: 2.050', fonte:'Registro de ensaios do LABBIO' }) ],
+    legenda: c => `${c.titulo || ''}\n\n${crItens(c.itens).join('\n')}\n\n${CR_HASH}` },
+  ficha_projeto: { tamanhos:['feed','quadrado','documento'], estilo:{ tema:'void', decoracao:'nenhuma' },
+    laminas:[ crL('ficha', { olho:'Ficha técnica', titulo:'Órion', itens:'Área: Instrumentação biomédica\nStatus: Validação em bancada\nEquipe: 9 pessoas\nParceiros: LABBIO, Hospital das Clínicas\nDesde: 2024', corpo:'' }) ],
+    legenda: c => `Ficha técnica: ${c.titulo || ''}\n\n${crItens(c.itens).join('\n')}\n\n${CR_HASH}` },
+  equipe_projeto: { tamanhos:['feed','quadrado','stories'], estilo:{ tema:'cortex', decoracao:'nenhuma' },
+    laminas:[ crL('ficha', { olho:'Quem faz', titulo:'A equipe do Órion', itens:'Lucas Andrade: coordenação\nBeatriz Lacerda: hardware\nRenata Brandão: firmware\nAna Figueiredo: software', corpo:'' }) ],
+    legenda: c => `${c.titulo || 'A equipe'}\n\n${crItens(c.itens).join('\n')}\n\n${CR_HASH}` },
+  citacao_artigo: { tamanhos:['feed','quadrado','stories'], estilo:{ tema:'retina', decoracao:'nenhuma' },
+    laminas:[ crL('citacao', { titulo:'A estimulação elétrica funcional permitiu *pedalar* com segurança em campo.', autor:'Figueiredo et al., 2026', cargo:'Journal of NeuroEngineering and Rehabilitation, doi.org/10.0000/jner.2026' }) ],
+    legenda: c => `“${String(c.titulo || '').replace(/\*/g, '')}”\n\n${c.autor || ''}. ${c.cargo || ''}\n\n${CR_HASH} #Ciência` },
+  agenda_semana: { tamanhos:['stories','feed','quadrado'], estilo:{ tema:'void', decoracao:'nenhuma' },
+    laminas:[ crL('ficha', { olho:'Agenda da semana', titulo:'O que vem por aí', itens:'Seg: Reunião geral, 19h\nQua: Oficina de solda no LABBIO\nQui: Demo Day, 14h\nSex: Happy hour da equipe', corpo:'' }) ],
+    legenda: c => `${c.titulo || 'Agenda da semana'}\n\n${crItens(c.itens).join('\n')}\n\n#NeuroDynamics` },
+  resultado: { tamanhos:['feed','quadrado','stories'], estilo:{ tema:'cortex', decoracao:'confete' },
+    laminas:[ crL('ficha', { olho:'Processo seletivo 2026', titulo:'Boas-vindas à nova turma!', itens:'Lucas Andrade\nBeatriz Lacerda\nRenata Brandão\nMateus Ribeiro\nJúlia Campos', corpo:'O resultado completo está em selecao.neurodynamics.dev.' }) ],
+    legenda: c => `${c.titulo || 'Resultado'}\n\n${crItens(c.itens).join('\n')}\n\n${c.corpo || ''}\n\n#NeuroDynamics #ProcessoSeletivo` },
+  kit_reels: { tamanhos:['reels','video_v'], estilo:{ tema:'cortex', decoracao:'nenhuma', grade:false },
+    laminas:[
+      crL('thumb', { selo:'Reels', titulo:'Um dia no *LABBIO*' }, { foto:{ modo:'lado' } }),
+      crL('cartela', { olho:'Take 1', titulo:'A bancada', sub:'Onde tudo começa' }, { foto:{ modo:'nenhuma' } }),
+      crL('cartela', { olho:'Take 2', titulo:'O teste', sub:'Medir antes de acreditar' }, { foto:{ modo:'nenhuma' } }),
+      crL('cartela', { olho:'Take 3', titulo:'A pista', sub:'Onde o protótipo encontra uma pessoa' }, { foto:{ modo:'nenhuma' } }) ],
+    legenda: c => `${String(c.titulo || '').replace(/\*/g, '')}\n\n${CR_HASH} #Reels` },
   livre: { tamanhos:Object.keys(CR_TAMANHOS), estilo:{},
     laminas:[ crL('capa', { olho:'', titulo:'Seu título *aqui*', sub:'Troque o leiaute, o tema, a foto: tudo é seu.' }, { foto:{ modo:'nenhuma' } }) ] }
 };
@@ -1779,7 +2099,7 @@ function crPecaNova(modelo, tamanho){
   const rodape = contas.instagram || contas.site || 'neurodynamics.dev';
   const hoje = new Date(), iso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
   const laminas = JSON.parse(JSON.stringify(M.laminas)).map(l => {
-    if (['evento', 'pessoa'].includes(l.layout) && 'data' in l.campos && !l.campos.data) l.campos.data = iso;
+    if (['evento', 'pessoa', 'caixinha'].includes(l.layout) && 'data' in l.campos && !l.campos.data) l.campos.data = iso;
     if (l.layout === 'cta' && !l.campos.site && l.campos.site !== undefined) l.campos.site = rodape;
     return l;
   });
@@ -2231,8 +2551,12 @@ function crDesenharAgora(){
   const larg = Math.max(200, tela.clientWidth - 96), alt = Math.max(260, window.innerHeight * .68);
   const css = Math.min(larg, alt * T.w / T.h);
   const k = Math.min(1, css * (window.devicePixelRatio || 1) / T.w);
-  crPinta(cv, peca, criador.atual, k, { previa:true, guias: $('#cr-guias')?.checked });
+  crAreas = [];
+  try { crPinta(cv, peca, criador.atual, k, { previa:true, guias: $('#cr-guias')?.checked }); }
+  finally { criador.areas = crAreasDosCampos(crAreas); crAreas = null; }
   cv.style.width = css + 'px'; cv.style.height = (css * T.h / T.w) + 'px';
+  if (!cv.dataset.edita){ cv.dataset.edita = '1'; cv.addEventListener('click', crCliqueNoSlide);
+    cv.addEventListener('mousemove', e => { cv.style.cursor = crAreaNoPonto(e) ? 'text' : ''; }); }
   const n = peca.laminas.length;
   $('#cr-onde').textContent = `${String(criador.atual + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}, ${CR_LAYOUTS[crLamina().layout]?.l || ''}, ${T.l}, ${T.w} × ${T.h}`;
   document.querySelectorAll('.cr-nav').forEach(b => b.hidden = n < 2);
@@ -2249,6 +2573,54 @@ function crDesenharAgora(){
     b.classList.toggle('on', i === criador.atual);
   });
 }
+/* de que campo veio cada área: o texto igual ao do campo, ou uma linha
+   de um campo de lista ("Título — descrição" conta pelas duas partes) */
+function crAreasDosCampos(areas){
+  const lam = crLamina(), L = CR_LAYOUTS[lam?.layout]; if (!L) return [];
+  const norm2 = t => String(t ?? '').replace(/\*/g, '').trim().toUpperCase();
+  const out = {};
+  for (const a of areas){
+    const alvo = norm2(a.txt);
+    const campo = L.campos.find(([k, , tipo]) => {
+      const v = lam.campos?.[k]; if (v == null || tipo === 'data' || String(tipo).startsWith('sel:')) return false;
+      if (norm2(v) === alvo) return true;
+      return tipo === 'lista' && crItens(v).some(it => norm2(it) === alvo || crPartes(it).some(pt => pt && norm2(pt) === alvo));
+    });
+    if (!campo) continue;
+    const [k, rot, tipo] = campo, b = out[k];
+    out[k] = b ? { ...b, x: Math.min(b.x, a.x), y: Math.min(b.y, a.y), x2: Math.max(b.x2, a.x + a.w), y2: Math.max(b.y2, a.y + a.h) }
+      : { chave: k, rot, tipo, x: a.x, y: a.y, x2: a.x + a.w, y2: a.y + a.h };
+  }
+  return Object.values(out);
+}
+function crAreaNoPonto(e){
+  const cv = $('#cr-cv'); if (!cv || !criador.areas?.length) return null;
+  const r = cv.getBoundingClientRect(), f = cv.width / r.width;
+  const x = (e.clientX - r.left) * f, y = (e.clientY - r.top) * f, folga = 6 * f;
+  /* a menor área que contém o ponto (o olho dentro do bloco do título, por exemplo) */
+  return criador.areas.filter(a => x >= a.x - folga && x <= a.x2 + folga && y >= a.y - folga && y <= a.y2 + folga)
+    .sort((a, b) => (a.x2 - a.x) * (a.y2 - a.y) - (b.x2 - b.x) * (b.y2 - b.y))[0] || null;
+}
+/* o editor no próprio slide: um campo de texto em cima da área, do
+   tamanho dela; o que se digita vai para o campo do painel e redesenha */
+function crCliqueNoSlide(e){
+  const a = crAreaNoPonto(e); if (!a) return;
+  crFechaEditorSlide();
+  const cv = $('#cr-cv'), tela = $('#cr-tela'), r = cv.getBoundingClientRect(), rt = tela.getBoundingClientRect(), f = r.width / cv.width;
+  const ed = document.createElement('textarea');
+  ed.id = 'cr-ed-slide'; ed.className = 'cr-ed-slide'; ed.setAttribute('aria-label', a.rot);
+  ed.value = crLamina().campos?.[a.chave] ?? '';
+  const h = Math.max(36, (a.y2 - a.y) * f + 12);
+  Object.assign(ed.style, { left: (r.left - rt.left + a.x * f - 6) + 'px', top: (r.top - rt.top + a.y * f - 6) + 'px',
+    width: Math.max(140, (a.x2 - a.x) * f + 12) + 'px', height: h + 'px', fontSize: Math.max(12, Math.min(28, h / (ed.value.split('\n').length + .6))) + 'px' });
+  ed.addEventListener('input', () => { crCampo(a.chave, ed.value); const p = $('#crc-' + a.chave); if (p) p.value = ed.value; });
+  ed.addEventListener('keydown', ev => { if (ev.key === 'Escape' || (ev.key === 'Enter' && !ev.shiftKey && a.tipo === 'texto')){ ev.preventDefault(); crFechaEditorSlide(); } });
+  ed.addEventListener('blur', () => setTimeout(crFechaEditorSlide, 0));
+  tela.appendChild(ed); ed.focus(); ed.select();
+  const dica = document.createElement('span'); dica.id = 'cr-ed-dica'; dica.className = 'cr-ed-dica'; dica.textContent = a.rot + (a.tipo === 'texto' ? ' · Enter fecha' : ' · Esc fecha');
+  Object.assign(dica.style, { left: ed.style.left, top: (parseFloat(ed.style.top) - 22) + 'px' }); tela.appendChild(dica);
+}
+function crFechaEditorSlide(){ $('#cr-ed-slide')?.remove(); $('#cr-ed-dica')?.remove(); }
 function crMudou(paineis){
   criador.sujo = true;
   if (paineis) crPaineis();
@@ -2262,7 +2634,8 @@ function crIr(i){
 }
 
 /* ---------------- painel da esquerda: a peça e a lâmina ---------------- */
-const CR_SEL_ROT = { video:'Vídeo', materia:'Matéria escrita' };
+const CR_SEL_ROT = { video:'Vídeo', materia:'Matéria escrita', baixo:'Faixa embaixo', cima:'Faixa em cima', moldura:'Foto emoldurada',
+  cartao:'Cartão chapado', lado:'Foto ao lado', pergunta:'Caixinha de pergunta', contagem:'Contagem regressiva', simbolo:'O símbolo', texto:'Uma palavra' };
 function crCampoHTML(chave, rot, tipo, v){
   const id = 'crc-' + chave;
   const on = `oninput="crCampo('${chave}', this.value)"`;
@@ -2611,7 +2984,7 @@ async function crModalSalvar(){
     ainda ${vazias.length > 1 ? 'têm' : 'tem'} o espaço da foto vazio. É possível salvar e incluir a foto depois.</div>` : '';
   if (pub){
     abreModal(`<h3>${ic('check')} Salvar a arte de ${esc(pub.codigo)}</h3>
-      <p class="small muted" style="line-height:1.6;margin-bottom:12px">A arte vira a versão ${(pub.versao || 1) + 1}. As imagens antigas saem do quadro.
+      <p class="small muted" style="line-height:1.6;margin-bottom:12px">A arte vira a versão ${(pub.versao || 1) + 1}. As imagens de antes ficam nas versões da publicação.
       ${pub.status === 'pronta' ? '<br><b>A publicação estava aprovada</b>: com a arte nova, ela volta para aprovação.' : ''}</p>
       ${avisoVazias}<div id="cr-prog" class="cr-prog"></div>
       <div class="acts" style="justify-content:flex-end;flex-wrap:wrap">
@@ -2689,8 +3062,7 @@ async function crSalvar(mandar){
     const { data, error } = await sb.rpc('studio_publicacao_salvar', { p: { id, peca: crSerializa(), imagens, modelo: peca.modelo,
       ...(criador.titulo && pub ? { titulo: criador.titulo } : {}) } });
     if (error || data?.status !== 'ok') throw new Error(motivoRPC(data, error, 'O banco recusou a arte'));
-    const velhas = (pub?.imagens || []).flatMap(x => [x.caminho, x.publicar]).filter(c => c && !imagens.some(n => n.caminho === c || n.publicar === c));
-    if (velhas.length) sb.storage.from('studio').remove(velhas).catch(() => {});
+    /* as artes de antes ficam no bucket: são a versão anterior (1.4.0, studio_versoes) */
     if (mandar){
       prog('Mandando para aprovação…');
       const r = await sb.rpc('studio_mover', { p_id: id, p_status: 'aprovacao' });
@@ -2714,7 +3086,10 @@ const CR_GRUPOS_MODELOS = [
   ['Institucional', 'O que a equipe fez, onde apareceu, o que publicou', ['na_midia', 'conquista', 'projeto', 'artigo', 'dado', 'aviso']],
   ['Pessoas e parceiros', 'Gente: quem chega, quem faz aniversário, quem caminha com a gente', ['aniversario', 'boas_vindas', 'parabens', 'agradecimento', 'depoimento', 'bastidores']],
   ['Educar, inspirar, convidar', 'Carrosséis que ensinam, datas, frases, chamadas', ['dicas', 'vaga', 'evento', 'data', 'frase', 'enquete']],
-  ['Vídeo', 'Thumbnail, capa de reels, barra de nome, cartela e a tela final', ['thumbnail', 'barra_nome', 'cartela', 'encerramento']],
+  ['Máscaras do manual', 'A foto sem filtro e a superfície chapada da família, em sete arranjos (o story e o banner do LinkedIn pelo tamanho)', ['mascaras']],
+  ['Para o Instagram', 'Stories, destaques e carrosséis que ensinam e conversam', ['sequencia_stories', 'pergunta', 'contagem', 'destaque', 'mito_verdade', 'a_ou_b', 'linha_tempo', 'termo', 'checklist', 'problema_solucao', 'grafico']],
+  ['Projetos e equipe', 'A ficha de um projeto, quem faz, o artigo, a agenda e o resultado da seleção', ['ficha_projeto', 'equipe_projeto', 'citacao_artigo', 'agenda_semana', 'resultado']],
+  ['Vídeo', 'Thumbnail, capa de reels, barra de nome, cartela, a tela final e o kit de Reels', ['thumbnail', 'barra_nome', 'cartela', 'encerramento', 'kit_reels']],
   ['Em branco', 'Todos os leiautes, todos os tamanhos', ['livre']]
 ];
 async function crPaginaModelos(){

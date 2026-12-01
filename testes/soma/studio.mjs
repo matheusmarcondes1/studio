@@ -106,9 +106,11 @@ const difere = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
   confere('e aparece na lista', /Vídeo curto da equipe/.test(await p.evaluate(() => document.querySelector('.st-ideias')?.textContent || '')));
 
   /* a galeria */
-  await ir(p, '#/studio/modelos', 4500);
+  await ir(p, '#/studio/modelos', 1500);
+  /* Studio 1.4.0: 18 modelos novos (42 ao todo); as prévias desenham uma de cada vez */
+  await p.waitForFunction(() => document.querySelectorAll('.cr-card').length && [...document.querySelectorAll('.cr-card')].every(c => c.querySelector('canvas')), null, { timeout:30000 }).catch(() => {});
   const cards = await p.evaluate(() => [...document.querySelectorAll('.cr-card')].map(c => !!c.querySelector('canvas')));
-  confere('a galeria tem os 24 modelos, cada um com a prévia', cards.length === 24 && cards.every(Boolean), cards.length);
+  confere('a galeria tem os 42 modelos, cada um com a prévia', cards.length === 42 && cards.every(Boolean), cards.length);
 
   /* o criador */
   await ir(p, '#/studio/criar/aniversario', 2500);

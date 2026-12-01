@@ -145,7 +145,8 @@ const arq = (name, buffer, mimeType = 'image/png') => ({ name, mimeType, buffer 
     await p.evaluate(() => { const t = [...document.querySelectorAll('#main .btn')].map(b => b.textContent.trim()); return t.includes('Editar a arte') && t.includes('Trocar por artes prontas'); }));
   await p.click('#main .btn:has-text("Trocar por artes prontas")'); await p.waitForTimeout(300);
   const txt = await p.evaluate(() => $('#modal').textContent);
-  confere('avisa que as imagens de agora e a peça do criador saem', /versão 2 da arte; as de agora saem/.test(txt) && /peça feita no criador sai junto/.test(txt), txt);
+  /* Studio 1.4.0: as de agora não saem do bucket; ficam nas versões */
+  confere('avisa que as imagens de agora ficam nas versões e que a peça do criador sai', /versão 2 da arte; as de agora ficam nas versões/.test(txt) && /peça feita no criador sai junto/.test(txt), txt);
   confere('e que as aprovações eram da versão anterior; não oferece mandar de novo', /aprovações que já houve eram da versão anterior/.test(txt)
     && !/Salvar e mandar/.test(await p.evaluate(() => $('#modal .acts').textContent)));
   await p.setInputFiles('#sa-arq', [arq('b.png', dois), arq('a.png', um)]); await p.waitForTimeout(400);
@@ -153,7 +154,7 @@ const arq = (name, buffer, mimeType = 'image/png') => ({ name, mimeType, buffer 
   sv = (await rpcs(p, 'studio_publicacao_salvar')).filter(x => x.id === 'p3');
   confere('troca as imagens e tira a peça', sv.at(-1)?.imagens?.length === 2 && sv.at(-1).peca === null, sv);
   const rem = await p.evaluate(() => (window.__removidosB || []).filter(x => x.bucket === 'studio').map(x => x.caminho));
-  confere('as imagens antigas saem do bucket', rem.includes('p3/arte-b-01.jpg') && rem.includes('p3/arte-b-02.png'), rem);
+  confere('as imagens antigas ficam no bucket (são a versão anterior)', !rem.includes('p3/arte-b-01.jpg') && !rem.includes('p3/arte-b-02.png'), rem);
   confere('e continua em aprovação, sem chamar studio_mover', !(await rpcs(p, 'studio_mover')).some(x => x.p_id === 'p3')
     && await p.evaluate(() => /aprovação/i.test(document.querySelector('.st-passos li.agora')?.textContent || '')));
   confere('o botão agora é "Trocar as artes"', await p.evaluate(() => [...document.querySelectorAll('#main .btn')].some(b => b.textContent.trim() === 'Trocar as artes')));

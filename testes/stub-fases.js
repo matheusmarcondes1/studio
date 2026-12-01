@@ -223,3 +223,57 @@ RPCS_EXTRA.fotos_usos = () => {
   }
   return r({ status: 'ok', usos });
 };
+
+/* ================= 1.4.0: as versões e os comentários no ponto =================
+   Com window.__teste.revisao14: a POST-2 tem a versão 1 guardada e a
+   POST-3 (em aprovação) tem dois comentários na arte. */
+D.studio_versoes ||= [];
+D.studio_comentarios = [];
+if (T().revisao14){
+  D.studio_versoes.push({ publicacao_id: 'p2', versao: 1, imagens: [{ caminho: 'p2/arte-0-01.jpg', largura: 1440, altura: 1800, tipo: 'image/jpeg' }],
+    peca: null, legenda: 'Parabéns, Carla!', video: null, guardada_em: dia(-2) });
+  D.studio_comentarios.push(
+    { id: 'c1', publicacao_id: 'p3', versao: D.studio_publicacoes.find(p => p.id === 'p3').versao, lamina: 0, x: 0.3, y: 0.4, texto: 'Trocar órtese por exoesqueleto',
+      registro: 6, nome: 'Carla Mendonça', criado_em: dia(-1), resolvido_em: null, resolvido_por: null, devolvido_em: null },
+    { id: 'c2', publicacao_id: 'p3', versao: D.studio_publicacoes.find(p => p.id === 'p3').versao, lamina: 0, x: null, y: null, texto: 'Falta o crédito da foto',
+      registro: 4, nome: 'Ana Figueiredo', criado_em: dia(-1), resolvido_em: null, resolvido_por: null, devolvido_em: null });
+}
+RPCS_EXTRA.studio_versao_restaurar = ({ p_id, p_versao }) => {
+  if (!conta().pode.acessar) return r({ status: 'sem_permissao' });
+  const p = pubDe(p_id); if (!p) return r({ status: 'nao_encontrada' });
+  if (['publicada', 'arquivada'].includes(p.status)) return r({ status: 'publicada' });
+  const v = D.studio_versoes.find(x => x.publicacao_id === p_id && x.versao === p_versao); if (!v) return r({ status: 'invalido', campo: 'versao' });
+  D.studio_versoes.push({ publicacao_id: p.id, versao: p.versao, imagens: p.imagens, peca: p.peca, legenda: p.legenda, video: p.video || null, guardada_em: agora() });
+  Object.assign(p, { imagens: v.imagens, peca: v.peca, legenda: v.legenda, video: v.video }); p.versao++;
+  if (p.status === 'pronta'){ p.status = 'aprovacao'; p.publicacao_estado = null; }
+  return r({ status: 'ok', versao: p.versao, situacao: p.status });
+};
+RPCS_EXTRA.studio_comentar = ({ p }) => {
+  if (!conta().pode.acessar) return r({ status: 'sem_permissao' });
+  const pub = pubDe(p?.publicacao_id); if (!pub) return r({ status: 'nao_encontrada' });
+  if (!String(p.texto || '').trim()) return r({ status: 'invalido', campo: 'texto' });
+  const lam = Number(p.lamina || 0); if (lam < 0 || lam >= Math.max(1, (pub.imagens || []).length)) return r({ status: 'invalido', campo: 'lamina' });
+  if ((p.x == null) !== (p.y == null) || (p.x != null && (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1))) return r({ status: 'invalido', campo: 'ponto' });
+  const c = { id: 'cn' + Math.random().toString(36).slice(2, 7), publicacao_id: pub.id, versao: pub.versao, lamina: lam, x: p.x ?? null, y: p.y ?? null,
+    texto: String(p.texto).trim(), registro: conta().registro, nome: conta().registro === 4 ? 'Ana Figueiredo' : 'Bruno Tavares', criado_em: agora(),
+    resolvido_em: null, resolvido_por: null, devolvido_em: null };
+  D.studio_comentarios.push(c);
+  return r({ status: 'ok', id: c.id, versao: c.versao });
+};
+RPCS_EXTRA.studio_comentario_resolver = ({ p_id, p_resolvido = true }) => {
+  if (!conta().pode.acessar) return r({ status: 'sem_permissao' });
+  const c = D.studio_comentarios.find(x => x.id === p_id); if (!c) return r({ status: 'nao_encontrado' });
+  c.resolvido_em = p_resolvido ? agora() : null; c.resolvido_por = p_resolvido ? 'Ana Figueiredo' : null;
+  return r({ status: 'ok', resolvido: p_resolvido });
+};
+RPCS_EXTRA.studio_comentario_apagar = ({ p_id }) => {
+  const c = D.studio_comentarios.find(x => x.id === p_id); if (!c) return r({ status: 'nao_encontrado' });
+  if (!(conta().pode.gestor || c.registro === conta().registro)) return r({ status: 'sem_permissao' });
+  D.studio_comentarios = D.studio_comentarios.filter(x => x.id !== p_id);
+  return r({ status: 'ok' });
+};
+RPCS_EXTRA.studio_comentarios_devolver = ({ p_ids }) => {
+  if (!conta().pode.aprovar) return r({ status: 'sem_permissao' });
+  let n = 0; for (const c of D.studio_comentarios) if ((p_ids || []).includes(c.id) && !c.resolvido_em){ c.devolvido_em = agora(); n++; }
+  return r({ status: 'ok', marcados: n });
+};

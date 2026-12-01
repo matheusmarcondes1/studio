@@ -7,6 +7,14 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.4.0', data: 'dezembro de 2026', titulo: 'Os modelos novos, as versões e o comentário no ponto', itens: [
+    '<b>18 modelos novos</b>: as máscaras do manual (faixa embaixo ou em cima, foto emoldurada, cartão chapado, foto ao lado, o story e o <b>banner do LinkedIn</b>, em 1584 × 396), a sequência de stories, as caixinhas de pergunta e de contagem regressiva, a capa de destaque, mito ou verdade, A ou B, linha do tempo, termo da semana, checklist, problema e solução, dado com gráfico, a ficha técnica e a equipe do projeto, a citação de artigo, a agenda da semana, o resultado da seleção e o kit de Reels.',
+    '<b>Editar no próprio slide</b>: no criador, clique num texto da prévia e escreva ali mesmo. O painel acompanha.',
+    '<b>Versões</b>: a arte de antes não sai mais do Studio. Na página da publicação, compare uma versão anterior com a atual, lado a lado, e volte a ela: vira uma versão nova e passa pela aprovação.',
+    '<b>Comentário no ponto</b>: Comentar na arte e um clique marcam o lugar exato, na lâmina certa. Os pinos aparecem numerados sobre a arte; quem faz resolve um por um.',
+    'Ao <b>devolver</b>, quem aprova escolhe os comentários que vão junto, e eles entram no parecer com o número e a lâmina.',
+    'Precisa da migração <code>db/studio-1.4.0_revisao.sql</code>.'
+  ] },
   { versao: '1.3.0', data: 'dezembro de 2026', titulo: 'O banco de imagens maior e mais visual', itens: [
     'O <b>banco de imagens</b> é uma galeria em mosaico, com o crédito ao passar o mouse. Além das fotos, guarda <b>vídeos</b> (b-roll), <b>ilustrações e 3D</b>, <b>ícones</b>, <b>áudios</b> e <b>marcas</b> de parceiros.',
     'Filtros por tipo, tema, família de cor, orientação, origem e coleção, e a busca por texto e tag.',

@@ -515,6 +515,25 @@ const STUDIO_TIPOS = [
   ['encerramento', 'Tela de encerramento',    'convidar',      'peca_video'],
   ['barra_nome',   'Barra de nome',           'institucional', 'peca_video'],
   ['cartela',      'Cartela de título',       'institucional', 'peca_video'],
+  /* 1.4.0 */
+  ['mascaras',     'Máscara com foto',        'educar',        'imagem'],
+  ['sequencia_stories','Sequência de stories','educar',        'stories'],
+  ['pergunta',     'Caixinha de pergunta',    'entreter',      'stories'],
+  ['contagem',     'Contagem regressiva',     'convidar',      'stories'],
+  ['destaque',     'Capa de destaque',        'institucional', 'stories'],
+  ['mito_verdade', 'Mito ou verdade',         'educar',        'carrossel'],
+  ['a_ou_b',       'A ou B',                  'educar',        'imagem'],
+  ['linha_tempo',  'Linha do tempo',          'educar',        'carrossel'],
+  ['termo',        'Termo da semana',         'educar',        'imagem'],
+  ['checklist',    'Checklist',               'educar',        'imagem'],
+  ['problema_solucao','Problema e solução',   'educar',        'carrossel'],
+  ['grafico',      'Dado com gráfico',        'educar',        'imagem'],
+  ['ficha_projeto','Ficha técnica do projeto','institucional', 'imagem'],
+  ['equipe_projeto','A equipe do projeto',    'conectar',      'imagem'],
+  ['citacao_artigo','Citação de artigo',      'institucional', 'imagem'],
+  ['agenda_semana','Agenda da semana',        'convidar',      'stories'],
+  ['resultado',    'Resultado da seleção',    'conectar',      'imagem'],
+  ['kit_reels',    'Kit de Reels',            'entreter',      'reels'],
   ['livre',        'Livre',                   '',              'imagem']
 ];
 const studioTipo = id => STUDIO_TIPOS.find(t => t[0] === id) || null;

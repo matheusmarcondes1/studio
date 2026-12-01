@@ -20,6 +20,9 @@ Object.assign(window, {
   /* a página da publicação (legado) chama o painel do Instagram (1.2.0) */
   painelPublicacaoIG: async (pub: Parameters<typeof import('./publicacao-ig').painelPublicacaoIG>[0], el: HTMLElement) =>
     (await import('./publicacao-ig')).painelPublicacaoIG(pub, el),
+  /* as versões e os comentários na arte (1.4.0), na página da publicação */
+  painelRevisao: async (pub: Parameters<typeof import('./revisao').painelRevisao>[0], el: HTMLElement) =>
+    (await import('./revisao')).painelRevisao(pub, el),
   /* o criador e Subir artes prontas (legado) geram o JPEG de publicação */
   jpegDePublicacao
 });

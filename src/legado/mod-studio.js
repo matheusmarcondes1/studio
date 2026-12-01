@@ -594,6 +594,7 @@ async function stPublicacao(cod){
                 <a class="btn solid mini" href="#/${esc(pub.codigo)}/arte">${ic('imagem')} Criar a arte</a>
                 <button class="btn ghost mini" onclick="stModalArtes('${pub.id}')">${ic('subir')} Subir artes prontas</button></div></div>`}</div>
         </section>
+        ${pub.formato === 'texto' ? '' : '<section class="card rv-painel" id="rv-painel"></section>'}
         <section class="card st-aprov">${stAprovHTML(pub, validas, aprov)}</section>
         ${(pub.redes || []).includes('instagram') && pub.formato !== 'texto' ? '<section class="card ig-pub" id="ig-pub"></section>' : ''}
         ${redesComo.length || pub.colaboradores || pub.notas ? `<section class="card st-como"><h3>Para quem for publicar</h3>
@@ -615,14 +616,16 @@ async function stPublicacao(cod){
       </div>
     </div>`;
   stPlanoLigar();
-  if (pub.imagens?.length) stArte(pub);
+  const arte = pub.imagens?.length ? stArte(pub) : Promise.resolve();
+  /* as versões e os comentários na arte (1.4.0), depois que a arte está na tela */
+  if ($('#rv-painel')) arte.then(() => painelRevisao(pub, $('#rv-painel'))).catch(e => console.error(e));
   /* a publicação automática no Instagram (1.2.0) */
   if ($('#ig-pub')) painelPublicacaoIG(pub, $('#ig-pub'));
 }
 const ST_ACOES = { criou:'criou', moveu:'moveu', agendou:'marcou a data', versao:'salvou a arte', responsavel:'passou a responsabilidade para',
   aprovou:'aprovou', devolveu:'devolveu:',
   /* a publicação automática (1.2.0) e os comentários (1.4.0) */
-  publicou:'publicou', falhou:'tentou publicar', ensaio:'fez o ensaio', comentou:'comentou na arte' };
+  publicou:'publicou', falhou:'tentou publicar', ensaio:'fez o ensaio', comentou:'comentou na arte', restaurou:'voltou a uma versão anterior:' };
 function stAprovHTML(pub, validas, todas){
   const min = stMin(), eu = stEu();
   const devolvidas = todas.filter(x => x.decisao === 'devolvida').slice(-1);
@@ -657,17 +660,22 @@ function stModalDecidir(id, dec){
   abreModal(`<h3>${dec === 'aprovar' ? 'Aprovar' : 'Devolver para produção'}</h3>
     <div class="fld"><label for="dc-par">${dec === 'aprovar' ? 'Comentário (opcional)' : 'O que precisa mudar'}</label>
       <textarea id="dc-par" rows="3" placeholder="${dec === 'aprovar' ? 'Ex.: pode sair.' : 'Ex.: falta o crédito da foto; trocar “órtese” por “exoesqueleto”.'}"></textarea></div>
+    ${dec === 'devolver' && typeof rvDevolverHTML === 'function' ? rvDevolverHTML() : ''}
     <div class="acts" style="justify-content:flex-end"><button class="btn ghost" onclick="fechaModal()">Cancelar</button>
       <button class="btn solid" onclick="stDecidirOk('${id}','${dec}')">${dec === 'aprovar' ? 'Aprovar' : 'Devolver'}</button></div>`, false, true);
   setTimeout(() => $('#dc-par')?.focus(), 30);
 }
 async function stDecidirOk(id, dec){
-  const parecer = $('#dc-par').value.trim();
-  if (dec === 'devolver' && !parecer) return toast('Diga o que precisa mudar.', true);
+  /* os comentários na arte marcados vão junto com a devolução (1.4.0) */
+  const naArte = dec === 'devolver' && typeof rvDevolverEscolhidos === 'function' ? rvDevolverEscolhidos() : { ids:[], texto:'' };
+  const escrito = $('#dc-par').value.trim();
+  if (dec === 'devolver' && !escrito && !naArte.ids.length) return toast('Diga o que precisa mudar.', true);
+  const parecer = [escrito, naArte.texto ? 'Na arte:\n' + naArte.texto : ''].filter(Boolean).join('\n\n');
   const { data, error } = await sb.rpc('studio_decidir', { p: { id, decisao: dec, parecer } });
   const MOT = { propria:'Quem mandou para aprovação não aprova a própria.', ja_aprovou:'Você já aprovou esta versão.',
     fora_de_aprovacao:'A publicação não está mais em aprovação.' };
   if (error || data?.status !== 'ok') return toast(MOT[data?.status] || motivoRPC(data, error, 'Não deu'), true);
+  if (naArte.ids.length) await rvMarcarDevolvidos(naArte.ids);
   fechaModal();
   toast(dec === 'devolver' ? 'Devolvida ao responsável.' : data.situacao === 'pronta' ? 'Aprovada: pronta para publicar.'
     : `Aprovação registrada. Falta${data.faltam > 1 ? 'm' : ''} ${data.faltam}.`);
@@ -748,7 +756,7 @@ function stModalArtes(id){
   stArtesSoltar();
   studioM.artesPub = pub;
   const avisos = pub ? [
-    `As imagens viram a versão ${(pub.versao || 1) + 1} da arte${pub.imagens?.length ? '; as de agora saem' : ''}.`,
+    `As imagens viram a versão ${(pub.versao || 1) + 1} da arte${pub.imagens?.length ? '; as de agora ficam nas versões, e dá para voltar a elas' : ''}.`,
     pub.peca ? 'A peça feita no criador sai junto: a arte passa a ser estas imagens.' : '',
     pub.status === 'pronta' ? '<b>A publicação estava aprovada</b>: com a arte nova, ela volta para aprovação.' : '',
     pub.status === 'aprovacao' ? 'Ela está em aprovação: as aprovações que já houve eram da versão anterior.' : ''
@@ -850,8 +858,7 @@ async function stArtesSalvar(mandar){
     const { data, error } = await sb.rpc('studio_publicacao_salvar', { p: { id, imagens, peca: null } });
     if (error || data?.status !== 'ok') throw new Error(motivoRPC(data, error, 'o banco recusou a arte'));
     subidas.length = 0;
-    const velhas = (pub?.imagens || []).flatMap(x => [x.caminho, x.publicar]).filter(Boolean);
-    if (velhas.length) sb.storage.from('studio').remove(velhas).catch(() => {});
+    /* as artes de antes ficam no bucket: são a versão anterior (1.4.0, studio_versoes) */
     /* com arte, uma ideia já está em produção (o criador faz o mesmo, pela peça) */
     if (mandar){
       prog('Mandando para aprovação…');
