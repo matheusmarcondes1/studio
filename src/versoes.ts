@@ -7,6 +7,15 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.2.0', data: 'dezembro de 2026', titulo: 'A publicação automática do que foi aprovado', itens: [
+    'Na data marcada, o Studio <b>publica sozinho no Instagram</b> o que está em Pronta para publicar: feed, carrossel (até 10 lâminas), stories e Reels. Só a versão aprovada sai; mexer na arte ou na legenda depois da aprovação devolve para aprovação.',
+    'Na página da publicação, o painel <b>No Instagram</b>: agendada, saindo, publicada (com o link do post) ou não publicou (com o motivo e tentar de novo). O <b>Publicar agora</b> é de quem aprova e pergunta antes.',
+    'As <b>checagens do Instagram</b> aparecem antes da data, e não na hora: JPEG, proporção, tamanho, a legenda com até 2.200 caracteres e 30 hashtags, o carrossel com até 10 lâminas, o vídeo do Reels.',
+    'O criador e o Subir artes prontas gravam, ao lado de cada PNG, o <b>JPEG de publicação</b> (o Instagram só aceita JPEG). O Reels ganha o campo do vídeo final.',
+    '"Publicar sozinho" é de cada publicação, e ligado por padrão. Configurações › Integrações tem a <b>chave geral</b> e o <b>modo ensaio</b> (a Meta confere tudo, mas nada é publicado).',
+    'Três tentativas, com intervalo; se não sair, quem responde e quem aprova recebem o aviso. O lembrete da véspera continua.',
+    'Precisa da migração <code>db/studio-1.2.0_publicacao_auto.sql</code> e da Edge Function <code>studio-instagram</code> atualizada.'
+  ] },
   { versao: '1.1.0', data: 'dezembro de 2026', titulo: 'O Instagram conectado e os números', itens: [
     'O <b>início</b> é o painel da conta: seguidores e os novos, o alcance (o total da Meta para o período, não a soma dos dias) com a comparação com o período anterior, as visualizações e as interações, e o último post. Em 7, 14 ou 30 dias.',
     'Abaixo, os <b>próximos posts</b> do calendário e o que espera a sua aprovação.',

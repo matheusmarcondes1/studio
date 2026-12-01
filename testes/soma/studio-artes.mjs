@@ -16,11 +16,11 @@
      e: celular sem rolagem horizontal, nenhum erro de página.
    Veio do SOMA (membro/testes/studio-artes.mjs, 2.31.1) com o Studio: o mesmo
    teste, no arnês do Studio (testes/soma/compat.mjs). Rode com node testes/rodar.mjs. */
-import { chromium } from 'playwright';
+import { navegador } from '../ajuda.mjs';
 import { BASE, mapear, preparar } from './compat.mjs';
 /* a POST-3 com a peça do criador, para o caso de trocar a arte feita lá */
 const PREP = { conta: 'ana', teste: { p3peca: true } };
-const nav = await chromium.launch({ executablePath:'/opt/pw-browsers/chromium' });
+const nav = await navegador();
 
 let falhas = 0;
 function confere(nome, ok, detalhe){
@@ -95,12 +95,16 @@ const arq = (name, buffer, mimeType = 'image/png') => ({ name, mimeType, buffer 
   const id = grava?.id, cod = await p.evaluate(() => location.hash.replace('#/', ''));
   confere('cria a publicação em produção, com o plano', cria?.status === 'producao' && cria.titulo === 'MIT Hacking Medicine'
     && cria.formato === 'carrossel' && cria.redes?.[0] === 'instagram' && /participaram/.test(cria.legenda), cria);
-  const ups = await p.evaluate(() => (window.__uploads || []).filter(u => u.bucket === 'studio'));
+  /* Studio 1.2.0: cada PNG leva ao lado o JPEG de publicação (o Instagram só aceita JPEG) */
+  const todos = await p.evaluate(() => (window.__uploads || []).filter(u => u.bucket === 'studio'));
+  const ups = todos.filter(u => !/\.pub\.jpg$/.test(u.caminho)), jpgs = todos.filter(u => /\.pub\.jpg$/.test(u.caminho));
   confere('as três imagens sobem como estão, na ordem, para o bucket studio',
     ups.length === 3 && ups.every((u, i) => u.caminho.startsWith(id + '/arte-') && u.caminho.endsWith(`-0${i + 1}.png`) && u.op?.contentType === 'image/png')
-    && ups.map(u => u.nome).join() === 'mit-01.png,mit-02.png,mit-10.png', ups);
+    && ups.map(u => u.nome).join() === 'mit-01.png,mit-02.png,mit-10.png', todos);
+  confere('cada PNG ganha o JPEG de publicação ao lado', jpgs.length === 3
+    && jpgs.every((u, i) => u.caminho === ups[i].caminho.replace(/\.png$/, '.pub.jpg') && u.op?.contentType === 'image/jpeg'), jpgs);
   confere('e ficam gravadas na publicação, sem peça do criador', !!id && grava.peca === null && grava.imagens.length === 3
-    && grava.imagens.every((x, i) => x.caminho === ups[i].caminho && x.largura === 1440 && x.altura === 1800 && x.tipo === 'image/png'), grava);
+    && grava.imagens.every((x, i) => x.caminho === ups[i].caminho && x.publicar === jpgs[i].caminho && x.largura === 1440 && x.altura === 1800 && x.tipo === 'image/png'), grava);
   const mv = await rpcs(p, 'studio_mover');
   confere('e vai para aprovação', mv.some(x => x.p_id === id && x.p_status === 'aprovacao'), mv);
   confere('o aviso diz o que aconteceu', (await toasts(p)).includes(cod + ': 3 imagens salvas e mandadas para aprovação'), await toasts(p));

@@ -115,3 +115,29 @@ FUNCOES['studio-instagram'] = (corpo) => {
 let PUBLICAR = () => r({ status: 'indisponivel' });
 export const definirPublicar = f => { PUBLICAR = f; };
 void anota;
+
+/* ================= 1.2.0: a publicação automática ================= */
+RPCS_EXTRA.studio_publicacao_auto = ({ p_id, p_publicar_auto, p_video, p_tirar_video }) => {
+  if (!conta().pode.acessar) return r({ status: 'sem_permissao' });
+  const p = pubDe(p_id); if (!p) return r({ status: 'nao_encontrada' });
+  if (p_video && !String(p_video.caminho || '').startsWith(p_id + '/')) return r({ status: 'invalido', campo: 'video' });
+  if (p_publicar_auto != null) p.publicar_auto = p_publicar_auto;
+  if (p_tirar_video) p.video = null;
+  if (p_video){ p.video = p_video; p.versao++; if (p.status === 'pronta'){ p.status = 'aprovacao'; p.publicacao_estado = null; } }
+  if (p.status === 'pronta') p.publicacao_estado = p.publicar_auto !== false && (p.redes || []).includes('instagram') ? (p.publicacao_estado || 'agendada') : null;
+  return r({ status: 'ok', publicar_auto: p.publicar_auto, publicacao_estado: p.publicacao_estado, versao: p.versao });
+};
+RPCS_EXTRA.studio_pub_tentar_de_novo = ({ p_id }) => {
+  if (!conta().pode.aprovar) return r({ status: 'sem_permissao' });
+  const p = pubDe(p_id); if (!p) return r({ status: 'nao_encontrada' });
+  if (p.status !== 'pronta') return r({ status: 'nao_pronta' });
+  Object.assign(p, { publicacao_estado: 'agendada', publicacao_tentativas: 0, publicacao_erro: null, publicar_auto: true });
+  return r({ status: 'ok' });
+};
+definirPublicar(corpo => {
+  const p = pubDe(corpo.publicacao_id);
+  if (!p || p.status !== 'pronta') return r({ status: 'nada', publicacoes: [] });
+  if (D.studio_config[0].publicacao_ensaio) return r({ status: 'ensaio', publicacoes: [{ codigo: p.codigo, resultado: 'ensaio' }] });
+  Object.assign(p, { status: 'publicada', publicacao_estado: 'publicada', link: 'https://www.instagram.com/p/NOVO/', publicado_em: agora(), ig_media_id: '17901' });
+  return r({ status: 'publicada', publicacoes: [{ codigo: p.codigo, resultado: 'publicada' }] });
+});

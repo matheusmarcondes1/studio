@@ -8,7 +8,7 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_MJFR-aaQqTS1BthxYJG2kg_5XGhs9wg
 
 /* A versão do Studio, em major.minor.patch, como a do SOMA (README,
    "Versões"). As notas de cada uma moram em src/versoes.ts. */
-export const VERSAO = '1.6.0';
+export const VERSAO = '1.2.0';
 
 /* O SOMA, para os links que saem daqui (a ficha de alguém, um arquivo,
    a galeria de fotos da Marca). Termina em "/": recebe "#/rota". */

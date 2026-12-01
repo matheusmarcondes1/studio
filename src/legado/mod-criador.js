@@ -2490,11 +2490,13 @@ const CR_CDN_PDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd
 const crSlug = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 /* a lâmina num arquivo: JPG com foto, PNG sem (ou o que o estilo mandar) */
-function crArquivo(peca, i, k){
+/* forcarJpg (1.2.0): o JPEG de publicação, que é o que a API do Instagram
+   aceita; a lâmina transparente (a barra de nome) nunca vai para o feed */
+function crArquivo(peca, i, k, forcarJpg){
   const lam = peca.laminas[i], L = CR_LAYOUTS[lam.layout] || CR_LAYOUTS.capa;
   const temFoto = Object.values(lam.fotos || {}).some(f => f.ref && criador.imgs[f.ref]);
   const pref = peca.estilo?.formatoArquivo || 'auto';
-  const png = L.transparente || pref === 'png' || (pref === 'auto' && !temFoto);
+  const png = !(forcarJpg && !L.transparente) && (L.transparente || pref === 'png' || (pref === 'auto' && !temFoto));
   const cv = document.createElement('canvas');
   crPinta(cv, peca, i, k);
   return new Promise((ok, erro) => {
@@ -2660,13 +2662,22 @@ async function crSalvar(mandar){
       const cam = `${id}/arte-${marca}-${String(i + 1).padStart(2, '0')}.${a.ext}`;
       const { error } = await sb.storage.from('studio').upload(cam, a.blob, { contentType: a.tipo });
       if (error) throw new Error('a arte não subiu (' + error.message + ')');
-      imagens.push({ caminho: cam, largura: a.w, altura: a.h, tipo: a.tipo });
+      const img = { caminho: cam, largura: a.w, altura: a.h, tipo: a.tipo };
+      /* o Instagram só aceita JPEG pela API: o PNG ganha um JPEG de publicação ao lado (1.2.0) */
+      const L = CR_LAYOUTS[peca.laminas[i].layout] || {};
+      if (a.ext === 'png' && !L.transparente){
+        const j = await crArquivo(peca, i, k, true);
+        const camJ = cam.replace(/\.png$/, '.pub.jpg');
+        const r = await sb.storage.from('studio').upload(camJ, j.blob, { contentType: 'image/jpeg' });
+        if (!r.error) img.publicar = camJ;
+      }
+      imagens.push(img);
     }
     prog('Registrando…');
     const { data, error } = await sb.rpc('studio_publicacao_salvar', { p: { id, peca: crSerializa(), imagens, modelo: peca.modelo,
       ...(criador.titulo && pub ? { titulo: criador.titulo } : {}) } });
     if (error || data?.status !== 'ok') throw new Error(motivoRPC(data, error, 'O banco recusou a arte'));
-    const velhas = (pub?.imagens || []).map(x => x.caminho).filter(c => c && !imagens.some(n => n.caminho === c));
+    const velhas = (pub?.imagens || []).flatMap(x => [x.caminho, x.publicar]).filter(c => c && !imagens.some(n => n.caminho === c || n.publicar === c));
     if (velhas.length) sb.storage.from('studio').remove(velhas).catch(() => {});
     if (mandar){
       prog('Mandando para aprovação…');

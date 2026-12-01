@@ -153,3 +153,12 @@
 .ig-painel .ig-conectar>.ic{width:32px;height:32px}
 .ig-cab .mini,.ig-ultimo .mini{display:inline-flex;gap:5px;align-items:center}
 .feed-sem .ic{width:22px;height:22px}
+
+/* ---- a publicação no Instagram (página do POST-N) ---- */
+.ig-pub{padding:16px 18px;display:grid;gap:8px}
+.ig-pub .ic{width:16px;height:16px;vertical-align:-3px;flex:none}
+.igp-tit{display:flex;gap:8px;align-items:center;margin:0}
+.ig-pub .aviso-box ul{margin:6px 0 0;padding-left:18px}
+.igp-video{display:grid;gap:6px;justify-items:start}
+.igp-video .ig-rot{margin:4px 0 0}
+.int-pub{grid-column:1 / -1;display:grid;gap:8px}

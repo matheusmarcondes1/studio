@@ -82,6 +82,10 @@ describe('as regras do Instagram para publicar', () => {
     const onze = Array.from({ length: 11 }, () => ({ caminho: 'x', largura: 1440, altura: 1800 }));
     expect(conferirParaPublicar({ ...base, formato: 'carrossel', imagens: onze }).join()).toMatch(/até 10/);
   });
+  it('PNG sem o JPEG de publicação não passa; com ele, passa', () => {
+    expect(conferirParaPublicar({ ...base, imagens: [{ caminho: 'p/a.png', tipo: 'image/png', largura: 1440, altura: 1800 }] })[0]).toMatch(/só aceita JPEG/);
+    expect(conferirParaPublicar({ ...base, imagens: [{ caminho: 'p/a.png', tipo: 'image/png', publicar: 'p/a.pub.jpg', largura: 1440, altura: 1800 }] })).toEqual([]);
+  });
   it('sem arte, e Reels sem o vídeo', () => {
     expect(conferirParaPublicar({ ...base, imagens: [] })[0]).toMatch(/não tem arte/);
     expect(conferirParaPublicar({ ...base, formato: 'reels', imagens: [] })[0]).toMatch(/vídeo final/);
@@ -274,5 +278,146 @@ describe('a função, com a Meta e o banco de mentira', () => {
     expect((await (await pedir({ acao: 'desconectar' }, comoAna)).json()).status).toBe('ok');
     expect(M.vault.studio_instagram_token).toBeNull();
     expect(M.tabelas.studio_integracoes).toEqual([]);
+  });
+});
+
+/* ---------------- a publicação (1.2.0), de mentira ---------------- */
+import { publicar } from '../../supabase/functions/studio-instagram/index.ts';
+interface MundoPub { devidas: Linha[]; resultados: Linha[]; criados: Record<string, string>[]; publicados: string[]; comentarios: string[];
+  ensaio: boolean; cota: number; prepara: Record<string, number>; falhaComentario?: boolean; assinados: string[] }
+let P: MundoPub;
+async function falsoPub(entrada: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const url = new URL(String(entrada)); const metodo = init.method || 'GET';
+  if (url.pathname.startsWith('/storage/v1/object/sign/studio/')) {
+    const cam = decodeURIComponent(url.pathname.replace('/storage/v1/object/sign/studio/', ''));
+    if (cam.includes('sumiu')) return json({ message: 'Object not found' }, 404);
+    P.assinados.push(cam); return json({ signedURL: '/object/sign/studio/' + cam + '?token=t' });
+  }
+  const rpcM = url.pathname.match(/^\/rest\/v1\/rpc\/(studio_pub_pegar|studio_pub_resultado)$/);
+  if (rpcM) {
+    const args = JSON.parse(String(init.body || '{}'));
+    if (rpcM[1] === 'studio_pub_pegar') {
+      const l = args.p_id ? P.devidas.filter(d => d.id === args.p_id) : P.devidas; P.devidas = P.devidas.filter(d => !l.includes(d));
+      return json({ status: 'ok', ensaio: P.ensaio, publicacoes: l });
+    }
+    P.resultados.push(args.p); return json({ status: 'ok' });
+  }
+  if (/graph\.instagram\.com/.test(url.host)) {
+    const p = url.pathname.replace(/^\/v[\d.]+\//, '');
+    const corpo = Object.fromEntries(new URLSearchParams(String(init.body || '')));
+    const tk = url.searchParams.get('access_token') || corpo.access_token;
+    if (tk !== M.tokenGraph) return json({ error: { code: 190, message: 'Invalid OAuth access token' } }, 400);
+    if (metodo === 'POST' && p === '1784/media') { P.criados.push(corpo); const id = 'c' + P.criados.length; return json({ id }); }
+    if (metodo === 'POST' && p === '1784/media_publish') { P.publicados.push(corpo.creation_id); return json({ id: '1790' + P.publicados.length }); }
+    if (metodo === 'POST' && /\/comments$/.test(p)) { if (P.falhaComentario) return json({ error: { code: 10, message: 'Permission denied' } }, 400); P.comentarios.push(corpo.message); return json({ id: 'k1' }); }
+    if (metodo === 'GET' && /^c\d+$/.test(p)) { const n = (P.prepara[p] ?? 0); P.prepara[p] = n - 1; return json({ status_code: n > 0 ? 'IN_PROGRESS' : 'FINISHED' }); }
+    if (metodo === 'GET' && /^1790\d+$/.test(p)) return json({ permalink: 'https://www.instagram.com/p/' + p + '/' });
+    if (p === '1784/content_publishing_limit') return json({ data: [{ quota_usage: P.cota, config: { quota_total: 50 } }] });
+  }
+  return falso(entrada, init);
+}
+const pub = (extra: Linha) => ({ id: 'p-' + Math.random().toString(36).slice(2), codigo: 'POST-9', titulo: 'Demo Day', status: 'pronta', formato: 'imagem',
+  redes: ['instagram'], legenda: 'Venha! #NeuroDynamics', imagens: [{ caminho: 'p9/arte-01.png', publicar: 'p9/arte-01.pub.jpg', largura: 1440, altura: 1800 }], ...extra });
+
+describe('publicar, com a Meta e o banco de mentira', () => {
+  beforeEach(async () => {
+    M = { tabelas: {}, vault: {}, chamadasGraph: [], tokenGraph: 'IGAA-token-de-teste-0123456789' };
+    P = { devidas: [], resultados: [], criados: [], publicados: [], comentarios: [], ensaio: false, cota: 3, prepara: {}, assinados: [] };
+    configurar({ url: 'https://banco.exemplo', anon: 'anon', servico: 'srv', versao: 'v26.0', fetch: falsoPub as typeof fetch, agora: () => AGORA, esperar: async () => {} });
+    await pedir({ acao: 'conectar', token: M.tokenGraph }, comoAna);
+  });
+
+  it('uma imagem: o JPEG de publicação, o texto alternativo, os colaboradores e o primeiro comentário', async () => {
+    P.devidas = [pub({ texto_alt: 'Cartaz do Demo Day', colaboradores: '@labbio.ufmg, @ufmg', primeiro_comentario: 'Inscrições no link da bio' })];
+    const r = await (await pedir({ acao: 'publicar' }, relogio)).json();
+    expect(r.status).toBe('ok');
+    expect(P.assinados).toEqual(['p9/arte-01.pub.jpg']);
+    expect(P.criados[0]).toMatchObject({ caption: 'Venha! #NeuroDynamics', alt_text: 'Cartaz do Demo Day', collaborators: '["labbio.ufmg","ufmg"]' });
+    expect(P.criados[0].image_url).toBe('https://banco.exemplo/storage/v1/object/sign/studio/p9/arte-01.pub.jpg?token=t');
+    expect(P.publicados).toEqual(['c1']);
+    expect(P.comentarios).toEqual(['Inscrições no link da bio']);
+    expect(P.resultados[0]).toMatchObject({ resultado: 'publicada', media_id: '17901', link: 'https://www.instagram.com/p/17901/' });
+  });
+
+  it('um carrossel: um contêiner por imagem, e o do carrossel com a legenda', async () => {
+    const imgs = [1, 2, 3].map(n => ({ caminho: `p9/arte-0${n}.jpg`, largura: 1440, altura: 1800 }));
+    P.devidas = [pub({ formato: 'carrossel', imagens: imgs })];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.criados.slice(0, 3).every(c => c.is_carousel_item === 'true' && !c.caption)).toBe(true);
+    expect(P.criados[3]).toMatchObject({ media_type: 'CAROUSEL', children: 'c1,c2,c3', caption: 'Venha! #NeuroDynamics' });
+    expect(P.publicados).toEqual(['c4']);
+  });
+
+  it('um story: STORIES, sem legenda nem colaboradores', async () => {
+    P.devidas = [pub({ formato: 'stories', colaboradores: '@labbio', imagens: [{ caminho: 'p9/story.jpg', largura: 1440, altura: 2560 }] })];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.criados[0]).toEqual({ media_type: 'STORIES', image_url: expect.stringContaining('p9/story.jpg'), access_token: M.tokenGraph });
+  });
+
+  it('o Reels que a Meta ainda prepara fica para a próxima volta, com o contêiner', async () => {
+    P.prepara.c1 = 99;
+    P.devidas = [pub({ formato: 'reels', imagens: [], video: { caminho: 'p9/video.mp4', capa: 'p9/capa.jpg' } })];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.criados[0]).toMatchObject({ media_type: 'REELS', share_to_feed: 'true' });
+    expect(P.criados[0].cover_url).toContain('p9/capa.jpg');
+    expect(P.resultados[0]).toMatchObject({ resultado: 'processando', container: 'c1' });
+    expect(P.publicados).toEqual([]);
+    P.prepara.c1 = 0;
+    P.devidas = [{ ...pub({ formato: 'reels', imagens: [], video: { caminho: 'p9/video.mp4' } }), ig_container_id: 'c1' }];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.criados).toHaveLength(1);
+    expect(P.publicados).toEqual(['c1']);
+  });
+
+  it('o ensaio cria e confere, mas não publica', async () => {
+    P.ensaio = true; P.devidas = [pub({})];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.criados).toHaveLength(1);
+    expect(P.publicados).toEqual([]);
+    expect(P.resultados[0].resultado).toBe('ensaio');
+  });
+
+  it('o que o Instagram recusaria para antes, de vez; a cota esgotada espera', async () => {
+    P.devidas = [pub({ imagens: [{ caminho: 'x.jpg', largura: 1080, altura: 1920 }] }), pub({ legenda: 'x'.repeat(2300) })];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.criados).toHaveLength(0);
+    expect(P.resultados.map(r => r.definitivo)).toEqual([true, true]);
+    expect(String(P.resultados[0].erro)).toMatch(/4:5 a 1,91:1/);
+    P.resultados = []; P.cota = 50; P.devidas = [pub({})];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.resultados[0]).toMatchObject({ resultado: 'falhou' });
+    expect(P.resultados[0].definitivo).toBeUndefined();
+    expect(String(P.resultados[0].erro)).toMatch(/cota/);
+  });
+
+  it('o arquivo que sumiu do Storage é definitivo; o comentário que falha vira aviso', async () => {
+    P.devidas = [pub({ imagens: [{ caminho: 'p9/sumiu.jpg', largura: 1440, altura: 1800 }] })];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.resultados[0]).toMatchObject({ resultado: 'falhou', definitivo: true });
+    P.resultados = []; P.falhaComentario = true; P.devidas = [pub({ primeiro_comentario: 'Oi' })];
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.resultados[0].resultado).toBe('publicada');
+    expect(String(P.resultados[0].aviso)).toMatch(/primeiro comentário não entrou/);
+  });
+
+  it('o token que venceu: nenhuma sai, todas esperam, e o erro fica anotado', async () => {
+    P.devidas = [pub({}), pub({})];
+    M.tokenGraph = 'outro';
+    await pedir({ acao: 'publicar' }, relogio);
+    expect(P.resultados).toHaveLength(2);
+    expect(P.resultados.map(r => [r.resultado, !!r.definitivo])).toEqual([['falhou', false], ['falhou', false]]);
+    expect(String(M.tabelas.studio_integracoes[0].ultimo_erro)).toMatch(/conecte a conta de novo/);
+  });
+
+  it('Publicar agora, de uma só: a resposta é a dela', async () => {
+    const a = pub({}), b = pub({});
+    P.devidas = [a, b];
+    const r = await (await pedir({ acao: 'publicar', publicacao_id: '00000000-0000-4000-8000-000000000000' }, comoAna)).json();
+    expect(r.status).toBe('nada');
+    a.id = '00000000-0000-4000-8000-000000000001'; P.devidas = [a];
+    const r2 = await (await pedir({ acao: 'publicar', publicacao_id: a.id }, comoAna)).json();
+    expect(r2.status).toBe('publicada');
+    expect((await pedir({ acao: 'publicar' }, comoBruno)).status).toBe(403);
+    void publicar;
   });
 });

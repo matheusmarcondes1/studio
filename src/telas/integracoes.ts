@@ -8,7 +8,8 @@
    Vault: ele não fica no navegador nem em tabela que alguém leia.
    ============================================================ */
 import { $, esc, ic, toast, confirma, fmtDT } from '../nucleo/soma.js';
-import { souAdmin, podeAprovarStudio } from '../nucleo/casca';
+import { souAdmin, podeAprovarStudio, podeGerirStudio, carregarStudioConfig } from '../nucleo/casca';
+import { state, sb } from '../nucleo/estado';
 import { chamar, ErroStudio, type Integracao } from '../instagram/api';
 
 const DOC_META = 'https://github.com/matheusmarcondes1/studio/blob/main/docs/meta-app.md';
@@ -24,8 +25,18 @@ export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
     return;
   }
   const i = r.integracao;
+  const cfg: Partial<NonNullable<typeof state.studioCfg>> = state.studioCfg || {};
+  const gestao = podeGerirStudio();
   el.innerHTML = `<div class="int-grade">
     <section class="card int-conta">${i ? conectada(i) : desconectada()}</section>
+    <section class="card int-pub"><h3>${ic('raio')} A publicação automática</h3>
+      <p class="small muted">Na data marcada, o Studio publica sozinho no Instagram o que está em <b>Pronta para publicar</b>. Só a versão aprovada sai; mexer depois da aprovação devolve para aprovação.</p>
+      <label class="cr-chave"><input type="checkbox" id="int-auto" ${cfg.publicacao_auto !== false ? 'checked' : ''} ${gestao ? '' : 'disabled'} onchange="intCfg()">
+        Ligada: o Studio publica sozinho (desligada, nada sai sozinho; o lembrete da véspera continua)</label>
+      <label class="cr-chave"><input type="checkbox" id="int-ensaio" ${cfg.publicacao_ensaio ? 'checked' : ''} ${gestao ? '' : 'disabled'} onchange="intCfg()">
+        Ensaio: a Meta confere a arte e a legenda, mas nada é publicado (use na conta de teste, antes da primeira publicação real)</label>
+      ${gestao ? '' : '<p class="mini muted">Quem muda é a gestão do Studio.</p>'}
+    </section>
     <section class="card"><h3>As últimas execuções</h3>
       ${(r.execucoes || []).length ? `<ul class="int-exec">${r.execucoes.map(x => `<li><span class="pill ${x.status === 'ok' ? 'p-ok' : x.status === 'rodando' ? '' : 'p-bad'}">${esc(x.status)}</span>
         <span>${esc(x.acao)}${x.detalhe?.escopo ? ' (' + esc(String(x.detalhe.escopo)) + ')' : ''}, ${esc(x.origem === 'relogio' ? 'pelo relógio' : 'pela tela')}</span>
@@ -100,4 +111,11 @@ export async function intDesconectar(): Promise<void> {
   try { await chamar('desconectar'); toast('Instagram desconectado.'); await cfgIntegracoes($('#st-cfg')); }
   catch (e){ toast((e as Error).message, true); }
 }
-Object.assign(window, { cfgIntegracoes, intCaminho, intConectar, intAcao, intDesconectar });
+export async function intCfg(): Promise<void> {
+  const dados = { publicacao_auto: ($('#int-auto') as HTMLInputElement).checked, publicacao_ensaio: ($('#int-ensaio') as HTMLInputElement).checked };
+  const { error } = await sb.from('studio_config').update(dados).eq('id', true);
+  if (error) return toast('Não salvou: ' + error.message + (/publicacao_/.test(error.message) ? ' (falta a migração db/studio-1.2.0_publicacao_auto.sql)' : ''), true);
+  await carregarStudioConfig();
+  toast(!dados.publicacao_auto ? 'Publicação automática desligada: nada sai sozinho.' : dados.publicacao_ensaio ? 'Modo ensaio: nada é publicado.' : 'Publicação automática ligada.');
+}
+Object.assign(window, { cfgIntegracoes, intCaminho, intConectar, intAcao, intDesconectar, intCfg });

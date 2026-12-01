@@ -198,6 +198,10 @@ export function conferirParaPublicar(p: PublicacaoPub): string[] {
   } else if (!imgs.length) erros.push("A publicação não tem arte.");
   if (formato === "carrossel" && imgs.length < 2) erros.push("Um carrossel precisa de pelo menos 2 imagens.");
   if (imgs.length > LIMITES_IG.carrossel) erros.push(`São ${imgs.length} imagens; pela API, o carrossel do Instagram aceita até ${LIMITES_IG.carrossel}.`);
+  /* a API só aceita JPEG: o PNG precisa do JPEG de publicação, que o Studio gera ao salvar */
+  for (const [k, i] of imgs.entries())
+    if (!i.publicar && (i.tipo === "image/png" || /\.png$/i.test(i.caminho)))
+      erros.push(`A imagem ${k + 1} é PNG e o Instagram só aceita JPEG: salve a arte de novo, no criador ou em Trocar as artes, e o Studio gera o JPEG.`);
   if (formato !== "stories" && formato !== "reels") for (const [k, i] of imgs.entries()){
     if (!i.largura || !i.altura) continue;
     const r = i.largura / i.altura;
@@ -223,7 +227,7 @@ export function textoAlt(p: PublicacaoPub, i: ImagemPub, k: number): string | un
    PARTE 2 — A FUNÇÃO
    ============================================================ */
 
-interface Config { url: string; anon: string; servico: string; versao: string; fetch: typeof fetch; agora: () => Date }
+interface Config { url: string; anon: string; servico: string; versao: string; fetch: typeof fetch; agora: () => Date; esperar: (ms: number) => Promise<void> }
 const env = (k: string): string => {
   const d = (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno;
   return d?.env.get(k) ?? "";
@@ -231,6 +235,7 @@ const env = (k: string): string => {
 let CFG: Config = {
   url: env("SUPABASE_URL"), anon: env("SUPABASE_ANON_KEY"), servico: env("SUPABASE_SERVICE_ROLE_KEY"),
   versao: env("IG_GRAPH_VERSAO") || VERSAO_PADRAO, fetch: (...a) => fetch(...a), agora: () => new Date(),
+  esperar: ms => new Promise(ok => setTimeout(ok, ms)),
 };
 /* os testes trocam o banco, a Meta e o relógio */
 export function configurar(c: Partial<Config>): void { CFG = { ...CFG, ...c }; }
@@ -562,7 +567,121 @@ export async function servir(req: Request): Promise<Response> {
 /* ============================================================
    PARTE 3 — A PUBLICAÇÃO (1.2.0)
    ============================================================ */
-/*__PUBLICAR__*/
+/* o link assinado de um arquivo do bucket "studio", para a Meta baixar
+   (uma hora; a Meta baixa na hora de criar o contêiner) */
+async function urlAssinada(caminho: string): Promise<string> {
+  const r = await CFG.fetch(`${CFG.url}/storage/v1/object/sign/studio/${caminho.split("/").map(encodeURIComponent).join("/")}`, {
+    method: "POST", headers: { apikey: CFG.servico, Authorization: `Bearer ${CFG.servico}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn: 3600 }),
+  });
+  if (!r.ok) throw new FalhaGraph({ tipo: "midia", mensagem: `O arquivo ${caminho} não está no Storage (${r.status}): suba a arte de novo.` });
+  const j = await r.json() as { signedURL?: string; signedUrl?: string };
+  const u = j.signedURL || j.signedUrl || "";
+  return u.startsWith("http") ? u : `${CFG.url}/storage/v1${u}`;
+}
+
+/* a Meta prepara o contêiner (baixa e confere a imagem ou o vídeo) */
+async function aguardar(i: Integracao, token: string, id: string, vezes: number, intervalo: number): Promise<"FINISHED" | "IN_PROGRESS"> {
+  for (let k = 0; k < vezes; k++) {
+    const s = await graph<{ status_code?: string; status?: string }>(i.caminho, token, "GET", id, { fields: "status_code,status" });
+    if (s.status_code === "FINISHED" || s.status_code === "PUBLISHED") return "FINISHED";
+    if (s.status_code === "ERROR" || s.status_code === "EXPIRED")
+      throw new FalhaGraph({ tipo: "midia", mensagem: "A Meta recusou o arquivo" + (s.status ? `: ${s.status}` : ".") + " Confira o formato e o tamanho da arte." });
+    if (k < vezes - 1) await CFG.esperar(intervalo);
+  }
+  return "IN_PROGRESS";
+}
+
+interface Resultado { id: string; resultado: "publicada" | "processando" | "ensaio" | "falhou"; media_id?: string; link?: string; container?: string; erro?: string; definitivo?: boolean; aviso?: string }
+
+export async function publicarUma(i: Integracao, token: string, p: PublicacaoPub & { ig_container_id?: string | null }, ensaio: boolean): Promise<Resultado> {
+  const erros = conferirParaPublicar(p);
+  if (erros.length) return { id: p.id, resultado: "falhou", definitivo: true, erro: erros.join(" ") };
+  const conta = String(i.conta_id);
+  const colab = colaboradoresDe(p.colaboradores);
+  const colaboradores = colab.length && p.formato !== "stories" ? JSON.stringify(colab) : undefined;
+  const imgs = (p.imagens || []).filter(x => x && x.caminho);
+  const criar = (params: Record<string, string | undefined>) => graph<{ id: string }>(i.caminho, token, "POST", `${conta}/media`, params).then(r => r.id);
+  let container = p.ig_container_id || null;
+  if (!container) {
+    if (p.formato === "reels") {
+      container = await criar({ media_type: "REELS", video_url: await urlAssinada(p.video!.caminho), caption: p.legenda || "", share_to_feed: "true",
+        collaborators: colaboradores, cover_url: p.video?.capa ? await urlAssinada(p.video.capa) : undefined });
+    } else if (p.formato === "stories") {
+      container = await criar({ media_type: "STORIES", image_url: await urlAssinada(arquivoParaPublicar(imgs[0])) });
+    } else if (imgs.length > 1 || p.formato === "carrossel") {
+      const filhos: string[] = [];
+      for (const [k, im] of imgs.entries())
+        filhos.push(await criar({ image_url: await urlAssinada(arquivoParaPublicar(im)), is_carousel_item: "true", alt_text: textoAlt(p, im, k) }));
+      for (const f of filhos)
+        if (await aguardar(i, token, f, 10, 2000) !== "FINISHED") throw new Error("A Meta demorou demais para preparar as imagens do carrossel. A próxima volta tenta de novo.");
+      container = await criar({ media_type: "CAROUSEL", children: filhos.join(","), caption: p.legenda || "", collaborators: colaboradores });
+    } else {
+      container = await criar({ image_url: await urlAssinada(arquivoParaPublicar(imgs[0])), caption: p.legenda || "", alt_text: textoAlt(p, imgs[0], 0), collaborators: colaboradores });
+    }
+  }
+  /* o Reels pode levar minutos: se a Meta ainda prepara, o contêiner fica guardado para a próxima volta */
+  const pronto = await aguardar(i, token, container, p.formato === "reels" ? 12 : 10, p.formato === "reels" ? 5000 : 2000);
+  if (pronto !== "FINISHED") return { id: p.id, resultado: "processando", container };
+  if (ensaio) return { id: p.id, resultado: "ensaio" };
+  const pub = await graph<{ id: string }>(i.caminho, token, "POST", `${conta}/media_publish`, { creation_id: container });
+  const info = await graph<{ permalink?: string }>(i.caminho, token, "GET", pub.id, { fields: "permalink" }).catch(() => ({} as { permalink?: string }));
+  let aviso: string | undefined;
+  if (p.primeiro_comentario?.trim()) {
+    try { await graph(i.caminho, token, "POST", `${pub.id}/comments`, { message: p.primeiro_comentario.trim().slice(0, 2200) }); }
+    catch (e) { aviso = "O primeiro comentário não entrou (" + (e instanceof Error ? e.message : String(e)) + "): ponha à mão."; }
+  }
+  return { id: p.id, resultado: "publicada", media_id: pub.id, link: info.permalink, aviso };
+}
+
+export async function publicar(quem: Chamador, corpo: Record<string, unknown>) {
+  const exec = await rpc<number | null>("studio_ig_execucao_inicio", { p_acao: "publicar", p_origem: quem.relogio ? "relogio" : "tela" });
+  if (exec == null) return { status: "ocupada" };
+  const resumo: { codigo?: string; resultado: string; erro?: string }[] = [];
+  try {
+    const i = await integracao(); const token = await rpc<string | null>("studio_ig_token");
+    if (!i || !token || !i.conta_id) { await rpc("studio_ig_execucao_fim", { p_id: exec, p_status: "nao_conectada" }); return { status: "nao_conectada" }; }
+    const um = typeof corpo.publicacao_id === "string" && /^[0-9a-f-]{36}$/.test(corpo.publicacao_id) ? corpo.publicacao_id : null;
+    const vez = await rpc<{ status: string; ensaio?: boolean; publicacoes: (PublicacaoPub & { ig_container_id?: string | null })[] }>(
+      "studio_pub_pegar", { p_id: um, p_limite: 3 });
+    if (vez.status === "desligada" || !vez.publicacoes?.length) {
+      await rpc("studio_ig_execucao_fim", { p_id: exec, p_status: "ok", p_detalhe: { publicacoes: 0, desligada: vez.status === "desligada" } });
+      return { status: um ? "nada" : "ok", publicacoes: [], desligada: vez.status === "desligada" };
+    }
+    const ensaio = !!vez.ensaio || corpo.ensaio === true;
+    /* a cota da Meta: 50 posts por API a cada 24 horas */
+    const cota = await graph<{ data?: { quota_usage?: number; config?: { quota_total?: number } }[] }>(i.caminho, token, "GET",
+      `${i.conta_id}/content_publishing_limit`, { fields: "quota_usage,config" }).catch(() => null);
+    const usadas = cota?.data?.[0]?.quota_usage ?? 0, total = cota?.data?.[0]?.config?.quota_total ?? 50;
+    let parar: string | null = usadas >= total ? `A cota da Meta (${total} publicações por API em 24 horas) acabou. A próxima volta tenta de novo.` : null;
+    for (const p of vez.publicacoes) {
+      let r: Resultado;
+      if (parar) r = { id: p.id, resultado: "falhou", erro: parar };
+      else {
+        try { r = await publicarUma(i, token, p, ensaio); }
+        catch (e) {
+          const ge = e instanceof FalhaGraph ? e.erro : null;
+          r = { id: p.id, resultado: "falhou", definitivo: ge?.tipo === "midia" || ge?.tipo === "permissao", erro: e instanceof Error ? e.message : String(e) };
+          /* o token que não vale ou a pausa pedida pela Meta valem para todas: as outras esperam a próxima volta */
+          if (ge?.tipo === "token" || ge?.tipo === "limite") { parar = r.erro!; if (ge.tipo === "token") await anotarErro(e); }
+        }
+      }
+      await rpc("studio_pub_resultado", { p: r });
+      resumo.push({ codigo: p.codigo, resultado: r.resultado, erro: r.erro });
+    }
+    await rpc("studio_ig_execucao_fim", { p_id: exec, p_status: "ok", p_detalhe: { ensaio, publicacoes: resumo } });
+    if (um) {
+      const r = resumo[0];
+      return r.resultado === "falhou" ? { status: "falhou", detalhe: r.erro, publicacoes: resumo } : { status: r.resultado, publicacoes: resumo };
+    }
+    return { status: "ok", ensaio, publicacoes: resumo };
+  } catch (e) {
+    const msg = await anotarErro(e);
+    await rpc("studio_ig_execucao_fim", { p_id: exec, p_status: "erro", p_detalhe: { erro: msg, publicacoes: resumo } }).catch(() => {});
+    return { status: "erro", detalhe: msg };
+  }
+}
+registrarPublicar(publicar);
 
 const servidor = (globalThis as { Deno?: { serve(h: (r: Request) => Promise<Response>): unknown } }).Deno;
 servidor?.serve(async (req: Request) => {

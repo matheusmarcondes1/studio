@@ -44,6 +44,7 @@ export interface StudioConfig {
   pexels_chave?: string | null;
   pixabay_chave?: string | null;
   publicacao_auto?: boolean | null;
+  publicacao_ensaio?: boolean | null;
   [k: string]: unknown;
 }
 export interface Estado {

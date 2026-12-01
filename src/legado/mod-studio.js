@@ -595,6 +595,7 @@ async function stPublicacao(cod){
                 <button class="btn ghost mini" onclick="stModalArtes('${pub.id}')">${ic('subir')} Subir artes prontas</button></div></div>`}</div>
         </section>
         <section class="card st-aprov">${stAprovHTML(pub, validas, aprov)}</section>
+        ${(pub.redes || []).includes('instagram') && pub.formato !== 'texto' ? '<section class="card ig-pub" id="ig-pub"></section>' : ''}
         ${redesComo.length || pub.colaboradores || pub.notas ? `<section class="card st-como"><h3>Para quem for publicar</h3>
           ${pub.notas ? `<div class="st-nota">${esc(pub.notas)}</div>` : ''}
           ${pub.colaboradores ? `<p class="st-colab">${ic('users')} Convidar / marcar: <b>${esc(pub.colaboradores)}</b></p>` : ''}
@@ -615,9 +616,13 @@ async function stPublicacao(cod){
     </div>`;
   stPlanoLigar();
   if (pub.imagens?.length) stArte(pub);
+  /* a publicação automática no Instagram (1.2.0) */
+  if ($('#ig-pub')) painelPublicacaoIG(pub, $('#ig-pub'));
 }
 const ST_ACOES = { criou:'criou', moveu:'moveu', agendou:'marcou a data', versao:'salvou a arte', responsavel:'passou a responsabilidade para',
-  aprovou:'aprovou', devolveu:'devolveu:' };
+  aprovou:'aprovou', devolveu:'devolveu:',
+  /* a publicação automática (1.2.0) e os comentários (1.4.0) */
+  publicou:'publicou', falhou:'tentou publicar', ensaio:'fez o ensaio', comentou:'comentou na arte' };
 function stAprovHTML(pub, validas, todas){
   const min = stMin(), eu = stEu();
   const devolvidas = todas.filter(x => x.decisao === 'devolvida').slice(-1);
@@ -832,13 +837,20 @@ async function stArtesSalvar(mandar){
       const { error } = await sb.storage.from('studio').upload(cam, x.arq, { contentType: x.arq.type });
       if (error) throw new Error(`a imagem ${i + 1} não subiu (${error.message})`);
       subidas.push(cam);
-      imagens.push({ caminho: cam, largura: x.w, altura: x.h, tipo: x.arq.type });
+      const img = { caminho: cam, largura: x.w, altura: x.h, tipo: x.arq.type };
+      /* o Instagram só aceita JPEG pela API: o PNG ganha um JPEG de publicação ao lado (1.2.0) */
+      if (x.arq.type === 'image/png'){
+        const j = await jpegDePublicacao(x.arq).catch(() => null);
+        const camJ = cam.replace(/\.png$/, '.pub.jpg');
+        if (j && !(await sb.storage.from('studio').upload(camJ, j, { contentType: 'image/jpeg' })).error){ subidas.push(camJ); img.publicar = camJ; }
+      }
+      imagens.push(img);
     }
     prog('Registrando…');
     const { data, error } = await sb.rpc('studio_publicacao_salvar', { p: { id, imagens, peca: null } });
     if (error || data?.status !== 'ok') throw new Error(motivoRPC(data, error, 'o banco recusou a arte'));
     subidas.length = 0;
-    const velhas = (pub?.imagens || []).map(x => x.caminho).filter(Boolean);
+    const velhas = (pub?.imagens || []).flatMap(x => [x.caminho, x.publicar]).filter(Boolean);
     if (velhas.length) sb.storage.from('studio').remove(velhas).catch(() => {});
     /* com arte, uma ideia já está em produção (o criador faz o mesmo, pela peça) */
     if (mandar){
