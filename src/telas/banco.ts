@@ -56,7 +56,12 @@ const tipoDe = (f: Item) => f.tipo || 'foto';
 const temaDe = (k?: string | null): Tema => bc.temas.find(t => t.chave === k) || { chave: k || '', nome: 'Sem tema', familia: 'cortex' };
 export const familiaDe = (f: Item) => f.paleta || temaDe(f.tema).familia || 'cortex';
 const meuRegistro = () => state.perfil?.registro ?? null;
-const diasDesde = (iso?: string | null) => iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 864e5) : null;
+/* quantos dias de calendário se passaram (ontem é 1, qualquer que seja a hora) */
+const diasDesde = (iso?: string | null) => {
+  if (!iso) return null;
+  const meiaNoite = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((meiaNoite(new Date()) - meiaNoite(new Date(iso))) / 864e5);
+};
 const seg = (s?: number | null) => s == null ? '' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 /* o endereço para mostrar: o do CDN do banco (com a largura), o assinado (as da equipe) ou nada */
