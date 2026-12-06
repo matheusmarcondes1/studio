@@ -105,7 +105,7 @@ studio/
   - Terminam inserindo a própria linha em `public.migracoes`, como pede `membro/db/LEIAME.md`.
   - O banco continua respondendo sozinho o que já rodou.
   - O `LEIAME` do SOMA ganha um parágrafo apontando para cá.
-- **Versões**: Studio `1.0.0` em diante, com as notas no próprio Studio. O SOMA registra a saída na `2.37.0` (a 2.32.0 a 2.36.0 ficaram com o patrimônio).
+- **Versões**: Studio `1.0.0` em diante, com as notas no próprio Studio. O SOMA registra a saída na `2.37.0` (a 2.32.0 a 2.36.0 foram do Patrimônio).
 - **Marca**: as regras de `brand/design-system/v3/` e `DIRETRIZES.md`, e o auditor `brand/scripts/auditar.mjs` nas telas novas.
 
 ---
@@ -161,7 +161,7 @@ O Studio muda de casa sem mudar de comportamento. Nenhuma tabela muda de forma.
 3. A busca global, o `POST-N` citado em texto, a Agenda, o Início e o Full mailer apontam para o domínio novo.
 4. A imprensa do site sai de *Studio › Configurações* e vai para o painel do Site (`mod-site.js`). A tabela `site_imprensa` não muda.
 5. A galeria de fotos da Marca fica no SOMA, lendo as aprovadas.
-6. `mod-studio.js`, `mod-criador.js` e `studio/` ficam no `membro` por uma versão, como volta segura, e saem na seguinte.
+6. `mod-studio.js`, `mod-criador.js` e `studio/` ficam no `membro` por uma versão, como volta segura, e saem na seguinte (2.38.0).
 7. O teste que usava `#/studio/criar` como cenário do select (`select-e-studio-ia.mjs`) troca de cenário.
 8. README, `PADROES.md`, o tour e as notas de versão.
 
