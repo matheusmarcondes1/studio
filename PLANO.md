@@ -23,7 +23,7 @@ o app da Meta, o token do Figma).
 | Fase | Versão | No código | Fica para depois |
 |---|---|---|---|
 | 0 | | O repositório, o build, o CI, o roteiro do app da Meta (`docs/meta-app.md`) e o ensaio do token (`scripts/ensaio-instagram.mjs`) | O DNS, o app da Meta, a conta de teste |
-| 1 | 1.0.0 | O Studio fora do SOMA; o SOMA 2.32.0 aponta para cá | |
+| 1 | 1.0.0 | O Studio fora do SOMA; o SOMA 2.37.0 aponta para cá | |
 | 2 | 1.1.0 | O Instagram conectado, o início, publicados, analytics, a prévia do feed | |
 | 3 | 1.2.0 | A publicação automática do aprovado, o ensaio, a chave geral, o JPEG de publicação, o Reels | Acompanhar a primeira publicação real |
 | 4 | 1.3.0 | A galeria, os tipos novos, as fotos da equipe com o consentimento, as coleções, as favoritas, os usos, a busca no Pexels, no Pixabay e no Iconify | |
@@ -105,7 +105,7 @@ studio/
   - Terminam inserindo a própria linha em `public.migracoes`, como pede `membro/db/LEIAME.md`.
   - O banco continua respondendo sozinho o que já rodou.
   - O `LEIAME` do SOMA ganha um parágrafo apontando para cá.
-- **Versões**: Studio `1.0.0` em diante, com as notas no próprio Studio. O SOMA registra a saída na `2.32.0`.
+- **Versões**: Studio `1.0.0` em diante, com as notas no próprio Studio. O SOMA registra a saída na `2.37.0` (a 2.32.0 a 2.36.0 foram do Patrimônio).
 - **Marca**: as regras de `brand/design-system/v3/` e `DIRETRIZES.md`, e o auditor `brand/scripts/auditar.mjs` nas telas novas.
 
 ---
@@ -155,13 +155,13 @@ O Studio muda de casa sem mudar de comportamento. Nenhuma tabela muda de forma.
    - os do Studio que moram em `membro/testes/` vêm para cá: a importação por JSON e o banco de imagens;
    - novos de rota, login e permissão.
 
-**No SOMA (2.32.0)**
+**No SOMA (2.37.0)**
 1. O item Studio do menu vira um link para `studio.neurodynamics.dev`, para quem tem acesso.
 2. Os endereços `#/studio/...` redirecionam para o Studio, rota por rota. Os links que o banco já grava nos avisos (`'#/studio/' || codigo`, em `studio_publicacao_salvar`, `studio_mover`, `studio_decidir` e `studio_lembretes`) e os e-mails já enviados continuam funcionando, sem migração.
 3. A busca global, o `POST-N` citado em texto, a Agenda, o Início e o Full mailer apontam para o domínio novo.
 4. A imprensa do site sai de *Studio › Configurações* e vai para o painel do Site (`mod-site.js`). A tabela `site_imprensa` não muda.
 5. A galeria de fotos da Marca fica no SOMA, lendo as aprovadas.
-6. `mod-studio.js`, `mod-criador.js` e `studio/` ficam no `membro` por uma versão, como volta segura, e saem na seguinte.
+6. `mod-studio.js`, `mod-criador.js` e `studio/` ficam no `membro` por uma versão, como volta segura, e saem na seguinte (2.38.0).
 7. O teste que usava `#/studio/criar` como cenário do select (`select-e-studio-ia.mjs`) troca de cenário.
 8. README, `PADROES.md`, o tour e as notas de versão.
 
