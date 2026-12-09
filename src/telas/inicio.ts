@@ -30,7 +30,9 @@ export async function telaInicio(): Promise<void> {
     acoes: [`<div class="seg ig-seg" role="radiogroup" aria-label="Período">${[7, 14, 30].map(n =>
         `<button type="button" role="radio" aria-checked="${n === dias}" class="${n === dias ? 'on' : ''}" onclick="igPeriodo(${n})">${n} dias</button>`).join('')}</div>`,
       podeAprovarStudio() ? `<button class="btn ghost" id="ig-atualizar" onclick="igAtualizar()">${ic('repetir')} Atualizar agora</button>` : ''] })
-    + `<div id="ig-painel" class="ig-painel"><div class="carregando"><span class="spin"></span> Carregando…</div></div>`;
+    + `<nav class="mesa-editorial" aria-label="Produção editorial"><h2>Mesa editorial</h2><div>
+      <a href="#/pautas">Pesquisar pautas</a><a href="#/modelos">Escolher modelo</a><a href="#/banco/equipe">Mídia da equipe</a></div></nav>
+      <div id="ig-painel" class="ig-painel"><div class="carregando"><span class="spin"></span> Carregando…</div></div>`;
   const [painel, pubs] = await Promise.all([
     lerPainel(dias).catch((e: ErroStudio) => e),
     Promise.resolve(sb.from('studio_publicacoes').select('*')  /* '*': as colunas da 1.2.0 (publicar_auto…) entram sem quebrar quem ainda não migrou */
@@ -51,7 +53,7 @@ function desenhar(p: Painel | ErroStudio, pubs: Pub[], aprov: { publicacao_id: s
   const el = $('#ig-painel'); if (!el) return;
   const eu = state.perfil?.registro;
   const agora = Date.now();
-  const proximos = pubs.filter(x => x.data_publicacao && new Date(x.data_publicacao).getTime() >= agora - 3600e3 && x.status !== 'publicada').slice(0, 6);
+  const proximos = pubs.filter(x => x.data_publicacao && new Date(x.data_publicacao).getTime() >= agora - 3600e3 && x.status !== 'publicada');
   const semana = proximos.filter(x => new Date(x.data_publicacao as string).getTime() < agora + 7 * 86400e3);
   const esperando = podeAprovarStudio() ? pubs.filter(x => x.status === 'aprovacao' && x.enviado_por !== eu
     && !aprov.some(a => a.publicacao_id === x.id && a.versao === x.versao && a.registro === eu && a.decisao === 'aprovada')) : [];
@@ -74,7 +76,7 @@ function desenhar(p: Painel | ErroStudio, pubs: Pub[], aprov: { publicacao_id: s
   const i = !(p instanceof ErroStudio) ? p.integracao : null;
   el.innerHTML = numeros + `<div class="ig-2col">
     <section class="card ig-proximos"><header class="ig-cab"><h3>Próximos posts</h3><a class="mini" href="#/calendario">${ic('cal')} Calendário</a></header>
-      ${proximos.length ? `<ul class="ig-lista">${proximos.map(x => itemPub(x)).join('')}</ul>` : '<p class="small muted">Nada com data marcada. As ideias e o que está em produção estão no <a href="#/quadro">quadro</a>.</p>'}</section>
+      ${proximos.length ? `<ul class="ig-lista">${proximos.slice(0, 6).map(x => itemPub(x)).join('')}</ul>` : '<p class="small muted">Nada com data marcada. As ideias e o que está em produção estão no <a href="#/quadro">quadro</a>.</p>'}</section>
     <section class="card"><header class="ig-cab"><h3>Para você</h3></header>
       ${esperando.length ? `<p class="ig-rot">Esperando a sua aprovação</p><ul class="ig-lista">${esperando.slice(0, 5).map(x => itemPub(x)).join('')}</ul>` : ''}
       ${falhas.length ? `<p class="ig-rot">Não publicou</p><ul class="ig-lista">${falhas.map(x => itemPub(x)).join('')}</ul>` : ''}

@@ -1932,6 +1932,17 @@ const CR_MODOS = { fundo:'De fundo', topo:'Em faixa, em cima', nenhuma:'Sem foto
 const CR_HASH = '#NeuroDynamics #UFMG #LABBIO #Bioengenharia';
 const crL = (layout, campos, fotos) => ({ layout, campos, fotos: fotos || {} });
 const CR_MODELOS = {
+  leitura: { tamanhos:['feed','documento','quadrado'], estilo:{ tema:'void', decoracao:'nenhuma' },
+    laminas:[crL('faixa', { olho:'Leitura de artigo', titulo:'Qual pergunta orientou o estudo?', sub:'Autores e periódico' }, { foto:{ modo:'topo' } }),
+      crL('texto', { olho:'Método', titulo:'Como a equipe investigou a questão', corpo:'Descreva a amostra e o método.' }),
+      crL('texto', { olho:'Evidência', titulo:'O que os dados mostram', corpo:'Destaque um resultado e seu limite.' }),
+      crL('cta', { titulo:'Leia o estudo', sub:'Referência completa', site:'DOI do artigo' })],
+    legenda: c => [c.titulo, c.sub, CR_HASH].filter(Boolean).join('\n\n') },
+  diario_bancada: { tamanhos:['stories','feed','quadrado'], estilo:{ tema:'cortex', decoracao:'nenhuma' },
+    laminas:[crL('faixa', { olho:'Diário de bancada', titulo:'O ensaio da semana', sub:'Projeto e equipe' }, { foto:{ modo:'topo' } }),
+      crL('texto', { olho:'Observação', titulo:'O que mudou entre os ensaios?', corpo:'Registre uma observação da equipe.' }),
+      crL('texto', { olho:'Próximo ensaio', titulo:'O que vamos investigar agora?', corpo:'Descreva o próximo passo.' })],
+    legenda: c => [c.titulo, c.sub, CR_HASH].filter(Boolean).join('\n\n') },
   publicacao: { tamanhos:['feed','quadrado','stories','reels','documento','paisagem'], estilo:{ tema:'cortex', decoracao:'nenhuma', grade:false },
     laminas:[ crL('faixa', { olho:'Cuidado e consulta', titulo:'O cuidado acompanhado entre as consultas.',
       sub:'Saúde digital que chega ao médico como informação pronta para agir.' }, { foto:{ modo:'topo' } }) ],
@@ -3092,6 +3103,7 @@ async function crSalvar(mandar){
    A GALERIA DOS MODELOS
    ============================================================ */
 const CR_GRUPOS_MODELOS = [
+  ['Pesquisa e laboratório', 'Do artigo ao registro de bancada', ['leitura', 'diario_bancada']],
   ['Principal', 'A foto como está e a faixa chapada da família: comece por aqui', ['publicacao']],
   ['Institucional', 'O que a equipe fez, onde apareceu, o que publicou', ['na_midia', 'conquista', 'projeto', 'artigo', 'dado', 'aviso']],
   ['Pessoas e parceiros', 'Gente: quem chega, quem faz aniversário, quem caminha com a gente', ['aniversario', 'boas_vindas', 'parabens', 'agradecimento', 'depoimento', 'bastidores']],

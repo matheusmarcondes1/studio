@@ -7,6 +7,11 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.7.0', data: 'dezembro de 2026', titulo: 'Mesa editorial e pesquisa de pautas', itens: [
+    'Pesquise artigos no Crossref e guarde uma ideia com o DOI nas notas.',
+    'Abra a mídia da equipe pela mesa editorial e crie peças com os modelos Leitura de artigo e Diário de bancada.',
+    'Consulte as fontes editoriais em Configurações › Integrações.'
+  ] },
   { versao: '1.6.0', data: 'dezembro de 2026', titulo: 'O kit para montar vídeos', itens: [
     'Nas publicações de Reels e de vídeo, o painel <b>O kit para montar o vídeo</b>: o roteiro (um take por linha, “título — fala”), as barras de nome, os vídeos e a trilha escolhidos no banco, a orientação e o tema.',
     '<b>Baixar o kit</b>: um ZIP com a capa, a cartela de cada take, as barras de nome em PNG transparente, a tela de encerramento, o sting da marca na orientação certa, os vídeos e a trilha do banco, a legenda em <code>.srt</code> (o tempo estimado pela fala), o roteiro, os créditos e as licenças, e um LEIAME com a ordem de montagem.',
