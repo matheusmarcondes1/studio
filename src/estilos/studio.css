@@ -327,3 +327,12 @@
 .int-fontes { padding: 18px; }
 .int-fontes dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .int-fontes dd { margin: 0; color: var(--muted); }
+.canal-nav,.pauta-acompanhados,#pauta-temas { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-block:16px; }
+.canal-nav a { border-bottom:2px solid transparent; color:var(--muted); padding:10px 14px; }
+.canal-nav a[aria-current] { border-color:var(--syn-borda); color:var(--ink); }
+.canal-etapas { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:18px; }
+.canal-etapas section { border-top:1px solid var(--line2); padding-top:15px; }
+.canal-etapas h2 { font-size:17px; }
+.canal-etapas small { color:var(--muted); font-weight:400; }
+.canal-etapas ul { padding:0; list-style:none; }
+.canal-etapas li a { display:grid; gap:6px; padding:14px 0; border-bottom:1px solid var(--line); color:var(--ink); overflow-wrap:anywhere; }

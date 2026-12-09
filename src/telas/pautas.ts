@@ -1,5 +1,5 @@
-import { $, cabecalho, esc } from '../nucleo/soma.js';
-import { sb } from '../nucleo/estado';
+import { $, cabecalho, esc, toast } from '../nucleo/soma.js';
+import { sb, state } from '../nucleo/estado';
 
 interface Artigo {
   DOI: string;
@@ -13,10 +13,53 @@ export function telaPautas(): void {
     lead: 'Encontre artigos no Crossref e leve a referência para o quadro editorial.' }) + `
     <form class="pauta-busca"><label for="pauta-termo">Tema de pesquisa</label>
       <div><input id="pauta-termo" type="search" required maxlength="180" placeholder="Ex.: reabilitação robótica">
+      <select id="pauta-periodo" aria-label="Período de publicação">
+        <option value="">Qualquer data</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select>
       <button class="btn solid">Pesquisar</button></div></form>
+    <div class="pauta-acompanhados"><button type="button" class="btn ghost mini" id="pauta-acompanhar">Acompanhar tema neste navegador</button>
+      <div id="pauta-temas" aria-label="Temas acompanhados"></div></div>
     <section class="pauta-resultados" aria-live="polite"></section>`;
   const form = document.querySelector<HTMLFormElement>('.pauta-busca')!;
   const resultados = document.querySelector<HTMLElement>('.pauta-resultados')!;
+  const entrada = form.querySelector('input')!;
+  const periodo = form.querySelector('select')!;
+  const chave = 'studio.pautas.temas.' + (state.perfil?.id || 'local');
+  let temas: string[] = [];
+  try {
+    const lista = JSON.parse(localStorage.getItem(chave) || '[]');
+    if (Array.isArray(lista)) temas = lista.filter((s): s is string => typeof s === 'string');
+  } catch { /* A pesquisa também funciona sem armazenamento local. */ }
+  function mostrarTemas(){
+    const grupo = document.querySelector<HTMLElement>('#pauta-temas')!;
+    grupo.replaceChildren();
+    for (const tema of temas){
+      const par = document.createElement('span');
+      const buscar = document.createElement('button');
+      buscar.className = 'btn ghost mini';
+      buscar.textContent = tema;
+      buscar.title = 'Pesquisar publicações dos últimos 7 dias';
+      buscar.onclick = () => { entrada.value = tema; periodo.value = '7'; form.requestSubmit(); };
+      const tirar = document.createElement('button');
+      tirar.className = 'btn ghost mini';
+      tirar.textContent = '×';
+      tirar.setAttribute('aria-label', 'Parar de acompanhar ' + tema);
+      tirar.onclick = () => guardarTemas(temas.filter(t => t !== tema));
+      par.append(buscar, tirar);
+      grupo.append(par);
+    }
+  }
+  function guardarTemas(lista: string[]){
+    try { localStorage.setItem(chave, JSON.stringify(lista)); }
+    catch { toast('Não foi possível guardar os temas neste navegador.', true); return; }
+    temas = lista;
+    mostrarTemas();
+  }
+  document.querySelector<HTMLButtonElement>('#pauta-acompanhar')!.onclick = () => {
+    const tema = entrada.value.trim();
+    if (!tema) { entrada.focus(); entrada.reportValidity(); return; }
+    if (!temas.some(t => t.toLocaleLowerCase() === tema.toLocaleLowerCase())) guardarTemas([...temas, tema]);
+  };
+  mostrarTemas();
   let consulta: AbortController | undefined;
   form.onsubmit = async event => {
     event.preventDefault();
@@ -28,6 +71,13 @@ export function telaPautas(): void {
     resultados.textContent = 'Buscando artigos…';
     try {
       const params = new URLSearchParams({ 'query.bibliographic': termo, rows: '12', filter: 'type:journal-article', select: 'DOI,title,container-title,published' });
+      if (periodo.value) {
+        const fim = new Date(), inicio = new Date(fim);
+        inicio.setUTCDate(inicio.getUTCDate() - Number(periodo.value) + 1);
+        params.set('filter', 'type:journal-article,from-pub-date:' + inicio.toISOString().slice(0,10) + ',until-pub-date:' + fim.toISOString().slice(0,10));
+        params.set('sort', 'published');
+        params.set('order', 'desc');
+      }
       const resposta = await fetch('https://api.crossref.org/works?' + params, { signal: atual.signal });
       if (!resposta.ok) throw new Error();
       const dados = await resposta.json();

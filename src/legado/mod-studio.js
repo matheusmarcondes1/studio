@@ -103,6 +103,7 @@ async function pageStudio(sub, sub2){
     return;
   }
   if (!sub) return stQuadro();
+  if (sub === 'canais') return stCanal(sub2);
   if (sub === 'banco'){
     try { await carregarModulo('fotos'); }
     catch(e){ $('#main').innerHTML = `<div class="aviso-box err">O banco de imagens não carregou (${esc(e.message)}). Recarregue a página.</div>`; return; }
@@ -124,6 +125,27 @@ async function pageStudio(sub, sub2){
     return stPublicacao(cod);
   }
   return stNaoAchou(sub);
+}
+/* A mesma publicação pode pertencer a mais de um canal. A fila usa a
+   ficha original para manter a versão e as decisões de aprovação. */
+function stCanal(sub){
+  const rede = sub === 'linkedin' ? 'linkedin' : 'instagram';
+  const nome = STUDIO_REDES[rede].l;
+  const pubs = studioM.pubs.filter(p => p.redes?.includes(rede) && p.status !== 'arquivada');
+  const etapas = [['ideia','Ideias'], ['producao','Em produção'], ['aprovacao','Em aprovação'],
+    ['pronta','Prontas para publicar'], ['publicada','Publicadas']];
+  $('#main').innerHTML = stTopo(nome, 'Planejamento editorial do canal.',
+    [`<button class="btn solid" onclick="stModalIdeia('${rede}')">${ic('plus')} Ideia para ${nome}</button>`]) +
+    `<nav class="canal-nav" aria-label="Canal editorial">${['instagram','linkedin'].map(k =>
+      `<a href="#/canais/${k}" ${rede === k ? 'aria-current="page"' : ''}>${esc(STUDIO_REDES[k].l)}</a>`).join('')}</nav>
+    <div class="canal-etapas">${etapas.map(([status,rotulo]) => {
+      const itens = pubs.filter(p => p.status === status).sort((a,b) => status === 'publicada'
+        ? String(b.publicado_em || b.data_publicacao || '').localeCompare(String(a.publicado_em || a.data_publicacao || ''))
+        : String(a.data_publicacao || 'z').localeCompare(String(b.data_publicacao || 'z')));
+      return `<section><h2>${rotulo} <small>${itens.length}</small></h2>${itens.length ? `<ul>${itens.map(p =>
+        `<li><a href="#/${esc(p.codigo)}"><small>${esc(p.codigo)} · ${p.data_publicacao ? esc(stQuando(p.data_publicacao, true)) : 'Sem data'}</small>
+        <b>${esc(p.titulo)}</b></a></li>`).join('')}</ul>` : '<p class="mini muted">Nenhuma publicação.</p>'}</section>`;
+    }).join('')}</div>`;
 }
 function stNaoAchou(cod){
   $('#main').innerHTML = `<div class="vazio" style="margin-top:40px"><div class="glyph">?</div>
@@ -341,14 +363,14 @@ async function stGuardarIdeia(){
   toast(`Ideia guardada: ${data.codigo}.`);
   await stCarregar(); stIdeias();
 }
-function stModalIdeia(){
+function stModalIdeia(rede){
   abreModal(`<h3>${ic('lampada')} Nova ideia</h3><p><a class="btn" href="#/criar" onclick="fechaModal()">Importar publicação por IA</a></p>
     <div class="fld"><label for="mi-txt">A ideia</label><textarea id="mi-txt" rows="3" placeholder="Nem que seja uma frase"></textarea></div>
     <div class="st-ideia-campos">
       <div class="fld"><label for="mi-tipo">Tipo</label><select id="mi-tipo"><option value="">—</option>${STUDIO_TIPOS.map(t => `<option value="${t[0]}">${esc(t[1])}</option>`).join('')}</select></div>
       <div class="fld"><label for="mi-formato">Formato</label><select id="mi-formato"><option value="">—</option>${Object.entries(STUDIO_FORMATOS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
     </div>
-    <div class="fld"><label>Onde</label><div class="st-chips-redes" id="mi-redes">${stRedesChips([])}</div></div>
+    <div class="fld"><label>Onde</label><div class="st-chips-redes" id="mi-redes">${stRedesChips(rede ? [rede] : [])}</div></div>
     <div class="acts" style="justify-content:flex-end"><button class="btn ghost" onclick="fechaModal()">Cancelar</button>
       <button class="btn solid" onclick="stModalIdeiaOk()">Guardar</button></div>`, 'largo', true);
   setTimeout(() => $('#mi-txt')?.focus(), 30);
