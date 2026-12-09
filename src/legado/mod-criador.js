@@ -1932,6 +1932,17 @@ const CR_MODOS = { fundo:'De fundo', topo:'Em faixa, em cima', nenhuma:'Sem foto
 const CR_HASH = '#NeuroDynamics #UFMG #LABBIO #Bioengenharia';
 const crL = (layout, campos, fotos) => ({ layout, campos, fotos: fotos || {} });
 const CR_MODELOS = {
+  chamada_evento: { tamanhos:['stories','feed','paisagem'], estilo:{ tema:'cortex', grade:false },
+    laminas:[crL('faixa', { olho:'Encontro aberto', titulo:'Nome do encontro', sub:'Data · horário · local' }, { foto:{ modo:'topo' } }),
+      crL('lista', { titulo:'Na programação', itens:'Abertura e contexto\nDemonstração da equipe\nPerguntas do público' }),
+      crL('cta', { titulo:'Participe do encontro', sub:'Inscrições até a data indicada', site:'Endereço de inscrição' })],
+    legenda: c => [c.titulo, c.sub, CR_HASH].filter(Boolean).join('\n\n') },
+  ensaio_visual: { tamanhos:['feed','quadrado','documento'], estilo:{ tema:'void', grade:false },
+    laminas:[crL('faixa', { olho:'Ensaio visual', titulo:'Um projeto em três detalhes', sub:'Nome do projeto' }, { foto:{ modo:'topo' } }),
+      crL('faixa', { olho:'Material', titulo:'A superfície', sub:'Material, textura e acabamento' }, { foto:{ modo:'topo' } }),
+      crL('faixa', { olho:'Montagem', titulo:'O encaixe', sub:'Como as peças se encontram' }, { foto:{ modo:'topo' } }),
+      crL('faixa', { olho:'Uso', titulo:'O gesto', sub:'Como a equipe usa o protótipo' }, { foto:{ modo:'topo' } })],
+    legenda: c => [c.titulo, c.sub, CR_HASH].filter(Boolean).join('\n\n') },
   leitura: { tamanhos:['feed','documento','quadrado'], estilo:{ tema:'void', decoracao:'nenhuma' },
     laminas:[crL('faixa', { olho:'Leitura de artigo', titulo:'Qual pergunta orientou o estudo?', sub:'Autores e periódico' }, { foto:{ modo:'topo' } }),
       crL('texto', { olho:'Método', titulo:'Como a equipe investigou a questão', corpo:'Descreva a amostra e o método.' }),
@@ -2725,7 +2736,8 @@ function crPainelEsq(){
           ${peca.laminas.length > 1 ? ibtn('trash', 'Tirar', `crTirarLamina(${i})`) : ''}</span></li>`).join('')}</ol>
       <div class="cr-add"><select id="cr-novo-lay" aria-label="Leiaute da nova lâmina">${Object.entries(CR_LAYOUTS).map(([k, x]) =>
           `<option value="${k}">${esc(x.l)}</option>`).join('')}</select>
-        <button class="btn ghost mini" onclick="crAddLamina($('#cr-novo-lay').value)">${ic('plus')} Lâmina</button></div></section>
+        <button class="btn ghost mini" onclick="crAddLamina($('#cr-novo-lay').value)">${ic('plus')} Lâmina</button></div>
+      <button class="btn ghost mini" onclick="crEscolherLaminaModelo()">Inserir lâmina de outro modelo</button></section>
     <section class="cr-sec"><h4>Lâmina ${String(criador.atual + 1).padStart(2, '0')}</h4>
       <div class="fld"><label for="cr-lay">Leiaute</label><select id="cr-lay" onchange="crTrocarLayout(this.value)">${Object.entries(CR_LAYOUTS).map(([k, x]) =>
         `<option value="${k}"${lam.layout === k ? ' selected' : ''}>${esc(x.l)}</option>`).join('')}</select>
@@ -2759,6 +2771,28 @@ function crAddLamina(layout){
     peca._avisouCarrossel = true; toast('Com mais de uma lâmina, a publicação vira carrossel.');
   }
   crMudou(true);
+}
+function crEscolherLaminaModelo(){
+  abreModal(`<h3>Inserir lâmina de outro modelo</h3>
+    <div class="fld"><label for="cr-origem-modelo">Modelo</label><select id="cr-origem-modelo">
+      ${Object.keys(CR_MODELOS).map(id => `<option value="${id}"${id === criador.peca.modelo ? ' selected' : ''}>${esc(crNomeModelo(id))}</option>`).join('')}</select></div>
+    <div class="fld"><label for="cr-origem-lamina">Lâmina</label><select id="cr-origem-lamina"></select></div>
+    <div class="acts"><button class="btn ghost" onclick="fechaModal()">Cancelar</button>
+    <button class="btn solid" id="cr-inserir-modelo">Inserir após a atual</button></div>`);
+  const modelos = $('#cr-origem-modelo'), laminas = $('#cr-origem-lamina');
+  const atualizar = () => {
+    laminas.innerHTML = crModelo(modelos.value).laminas.map((lam, i) =>
+      `<option value="${i}">${i + 1} · ${esc(lam.campos.titulo || CR_LAYOUTS[lam.layout].l)}</option>`).join('');
+  };
+  modelos.onchange = atualizar;
+  atualizar();
+  $('#cr-inserir-modelo').onclick = () => {
+    const nova = crPecaNova(modelos.value).laminas[Number(laminas.value)];
+    criador.peca.laminas.splice(criador.atual + 1, 0, nova);
+    criador.atual++;
+    fechaModal();
+    crMudou(true);
+  };
 }
 function crDuplicarLamina(i){
   criador.peca.laminas.splice(i + 1, 0, JSON.parse(JSON.stringify(criador.peca.laminas[i])));
@@ -2888,16 +2922,17 @@ const crSlug = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-
 /* a lâmina num arquivo: JPG com foto, PNG sem (ou o que o estilo mandar) */
 /* forcarJpg (1.2.0): o JPEG de publicação, que é o que a API do Instagram
    aceita; a lâmina transparente (a barra de nome) nunca vai para o feed */
-function crArquivo(peca, i, k, forcarJpg){
+function crArquivo(peca, i, k, forcarJpg, webp = false){
   const lam = peca.laminas[i], L = CR_LAYOUTS[lam.layout] || CR_LAYOUTS.capa;
   const temFoto = Object.values(lam.fotos || {}).some(f => f.ref && criador.imgs[f.ref]);
   const pref = peca.estilo?.formatoArquivo || 'auto';
   const png = !(forcarJpg && !L.transparente) && (L.transparente || pref === 'png' || (pref === 'auto' && !temFoto));
+  const tipo = webp ? 'image/webp' : png ? 'image/png' : 'image/jpeg';
   const cv = document.createElement('canvas');
   crPinta(cv, peca, i, k);
   return new Promise((ok, erro) => {
-    try { cv.toBlob(b => b ? ok({ blob:b, ext: png ? 'png' : 'jpg', tipo: png ? 'image/png' : 'image/jpeg', w: cv.width, h: cv.height })
-      : erro(new Error('o navegador não gerou a imagem')), png ? 'image/png' : 'image/jpeg', .93); }
+    try { cv.toBlob(b => b?.type === tipo ? ok({ blob:b, ext: webp ? 'webp' : png ? 'png' : 'jpg', tipo, w: cv.width, h: cv.height })
+      : erro(new Error('o navegador não gerou a imagem')), tipo, .93); }
     catch(e){ erro(e.name === 'SecurityError' ? new Error('uma das imagens veio de um endereço que não deixa exportar — envie o arquivo') : e); }
   });
 }
@@ -2926,6 +2961,8 @@ function crModalBaixar(){
       ${n > 1 ? `<button class="btn ghost" onclick="crBaixar('esta')">Só a lâmina ${String(criador.atual + 1).padStart(2, '0')}</button>` : ''}
       ${n > 1 || T.pdf ? `<button class="btn ghost" onclick="crBaixar('pdf')">PDF${T.pdf ? ' (para o LinkedIn)' : ''}</button>` : ''}
       <button class="btn solid" onclick="crBaixar('todas')">${n > 1 ? `Todas as ${n} (ZIP)` : 'Baixar'}</button></div>
+    <div class="acts"><button class="btn ghost" onclick="crBaixar('webp')">WebP${n > 1 ? ' · todas em ZIP' : ''}</button>
+      ${n > 1 ? `<button class="btn ghost" onclick="crBaixar('webp-atual')">WebP · lâmina atual</button>` : ''}</div>
     <span class="cr-rot" style="margin-top:14px">Para editar fora ${dica('O SVG leva o texto como texto: no Figma, no Illustrator ou no Inkscape, dá para mudar. O pacote junta os SVGs, os PNGs, o PDF, as fotos originais, as logos do manual, a legenda e um LEIAME com as cores, as fontes e o caminho de volta para o Studio.')}</span>
     <div class="acts" style="flex-wrap:wrap;justify-content:flex-end;margin-top:8px">
       <button class="btn ghost" onclick="crBaixar('svg')">${ic('vetor')} SVG${n > 1 ? ` (${n}, ZIP)` : ''}</button>
@@ -2943,14 +2980,15 @@ async function crBaixar(qual){
       await (qual === 'svg' ? crBaixarSvg() : crBaixarPacote(msg));
       fechaModal(); return;
     }
-    if (qual === 'esta' || (qual === 'todas' && n === 1)){
-      const i = qual === 'esta' ? criador.atual : 0;
-      const a = await crArquivo(peca, i, k); crSalvaBlob(a.blob, crNomeArquivo(i, a));
-    } else if (qual === 'todas'){
+    const webp = qual === 'webp' || qual === 'webp-atual';
+    if (qual === 'esta' || qual === 'webp-atual' || ((qual === 'todas' || webp) && n === 1)){
+      const i = n === 1 ? 0 : criador.atual;
+      const a = await crArquivo(peca, i, k, false, webp); crSalvaBlob(a.blob, crNomeArquivo(i, a));
+    } else if (qual === 'todas' || webp){
       msg('Carregando o compactador…');
       if (!window.JSZip) await carregarLib(CR_CDN_ZIP);
       const zip = new JSZip();
-      for (let i = 0; i < n; i++){ msg(`Gerando ${i + 1} de ${n}…`); const a = await crArquivo(peca, i, k); zip.file(crNomeArquivo(i, a), a.blob); }
+      for (let i = 0; i < n; i++){ msg(`Gerando ${i + 1} de ${n}…`); const a = await crArquivo(peca, i, k, false, webp); zip.file(crNomeArquivo(i, a), a.blob); }
       crSalvaBlob(await zip.generateAsync({ type:'blob' }), crNomeBase() + '.zip');
     } else {
       msg('Carregando o gerador de PDF…');
@@ -3103,11 +3141,11 @@ async function crSalvar(mandar){
    A GALERIA DOS MODELOS
    ============================================================ */
 const CR_GRUPOS_MODELOS = [
-  ['Pesquisa e laboratório', 'Do artigo ao registro de bancada', ['leitura', 'diario_bancada']],
+  ['Pesquisa e laboratório', 'Do artigo ao registro de bancada', ['leitura', 'diario_bancada', 'ensaio_visual']],
   ['Principal', 'A foto como está e a faixa chapada da família: comece por aqui', ['publicacao']],
   ['Institucional', 'O que a equipe fez, onde apareceu, o que publicou', ['na_midia', 'conquista', 'projeto', 'artigo', 'dado', 'aviso']],
   ['Pessoas e parceiros', 'Gente: quem chega, quem faz aniversário, quem caminha com a gente', ['aniversario', 'boas_vindas', 'parabens', 'agradecimento', 'depoimento', 'bastidores']],
-  ['Educar, inspirar, convidar', 'Carrosséis que ensinam, datas, frases, chamadas', ['dicas', 'vaga', 'evento', 'data', 'frase', 'enquete']],
+  ['Educar, inspirar, convidar', 'Carrosséis que ensinam, datas, frases, chamadas', ['chamada_evento', 'dicas', 'vaga', 'evento', 'data', 'frase', 'enquete']],
   ['Máscaras do manual', 'A foto sem filtro e a superfície chapada da família, em sete arranjos (o story e o banner do LinkedIn pelo tamanho)', ['mascaras']],
   ['Para o Instagram', 'Stories, destaques e carrosséis que ensinam e conversam', ['sequencia_stories', 'pergunta', 'contagem', 'destaque', 'mito_verdade', 'a_ou_b', 'linha_tempo', 'termo', 'checklist', 'problema_solucao', 'grafico']],
   ['Projetos e equipe', 'A ficha de um projeto, quem faz, o artigo, a agenda e o resultado da seleção', ['ficha_projeto', 'equipe_projeto', 'citacao_artigo', 'agenda_semana', 'resultado']],

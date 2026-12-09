@@ -8,6 +8,7 @@ export interface Nota { versao: string; data: string; titulo: string; itens: str
 
 export const NOTAS: Nota[] = [
   { versao: '1.7.0', data: 'dezembro de 2026', titulo: 'Mesa editorial e pesquisa de pautas', itens: [
+    'Combine lâminas de modelos diferentes, monte convites e ensaios visuais e exporte uma lâmina ou a sequência em WebP.',
     'Pesquise artigos no Crossref e guarde uma ideia com o DOI nas notas.',
     'Abra a mídia da equipe pela mesa editorial e crie peças com os modelos Leitura de artigo e Diário de bancada.',
     'Consulte as fontes editoriais em Configurações › Integrações.'

@@ -492,6 +492,8 @@ const STUDIO_PILARES = {
 };
 /* o que é a publicação. O id é também o modelo que o criador abre. */
 const STUDIO_TIPOS = [
+  ['chamada_evento', 'Convite e programação', 'convidar', 'carrossel'],
+  ['ensaio_visual', 'Ensaio visual de projeto', 'institucional', 'carrossel'],
   ['leitura', 'Leitura de artigo', 'educar', 'carrossel'],
   ['diario_bancada', 'Diário de bancada', 'conectar', 'carrossel'],
   ['publicacao',   'Publicação com foto',     'educar',        'imagem'],
