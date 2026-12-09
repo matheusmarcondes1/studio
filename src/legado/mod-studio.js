@@ -49,14 +49,16 @@ const stMin = () => state.studioCfg?.aprovacoes_minimas || 1;
 const ST_COLS = 'id,numero,codigo,titulo,status,modelo,categoria,pilar,redes,formato,data_publicacao,responsavel,criado_por,'
   + 'imagens,versao,enviado_por,enviado_em,aprovado_em,link,publicado_em,colaboradores,criado_em,atualizado_em';
 async function stCarregar(){
-  const [p, a] = await Promise.all([
+  const [p, a, destinos] = await Promise.all([
     sb.from('studio_publicacoes').select(ST_COLS).order('data_publicacao', { ascending:true }),
-    sb.from('studio_aprovacoes').select('publicacao_id,versao,registro,nome,decisao,criado_em')
+    sb.from('studio_aprovacoes').select('publicacao_id,versao,registro,nome,decisao,criado_em'),
+    sb.from('studio_destinos').select('*')
   ]);
   if (p.error){ studioM.erro = p.error; return false; }
   studioM.erro = null;
   studioM.pubs = p.data || [];
   studioM.aprov = a.data || [];
+  studioM.destinos = destinos.error ? null : destinos.data || [];
   /* o lembrete da véspera: se o pg_cron não estiver ligado, quem abre o
      Studio dispara (a função é idempotente) */
   if (!studioM.lembrou){ studioM.lembrou = true; sb.rpc('studio_lembretes').then(() => {}, () => {}); }
@@ -103,6 +105,7 @@ async function pageStudio(sub, sub2){
     return;
   }
   if (!sub) return stQuadro();
+  if (sub === 'campanhas') return stCampanhas(sub2);
   if (sub === 'canais') return stCanal(sub2);
   if (sub === 'banco'){
     try { await carregarModulo('fotos'); }
@@ -133,14 +136,20 @@ function stCanal(sub){
   const rede = canais.includes(sub) ? sub : canais[0];
   const nome = STUDIO_REDES[rede].l;
   const pubs = studioM.pubs.filter(p => p.redes?.includes(rede) && p.status !== 'arquivada');
+  const fila = pubs.map(p => {
+    const d = studioM.destinos?.find(d => d.publicacao_id === p.id && d.rede === rede);
+    if (!d) return p;
+    const status = d.estado === 'pendente' ? (p.status === 'publicada' ? 'pronta' : p.status) : d.estado;
+    return { ...p, status, data_publicacao:d.data_destino };
+  });
   const etapas = [['ideia','Ideias'], ['producao','Em produção'], ['aprovacao','Em aprovação'],
-    ['pronta','Prontas para publicar'], ['publicada','Publicadas']];
+    ['pronta','Prontas para publicar'], ['agendada','Agendadas'], ['publicada','Publicadas']];
   $('#main').innerHTML = stTopo(nome, 'Planejamento editorial do canal.',
     [`<button class="btn solid" onclick="stModalIdeia('${rede}')">${ic('plus')} Ideia para ${nome}</button>`]) +
     `<nav class="canal-nav" aria-label="Canal editorial">${canais.map(k =>
       `<a href="#/canais/${k}" ${rede === k ? 'aria-current="page"' : ''}>${esc(STUDIO_REDES[k].l)}</a>`).join('')}</nav>
     <div class="canal-etapas">${etapas.map(([status,rotulo]) => {
-      const itens = pubs.filter(p => p.status === status).sort((a,b) => status === 'publicada'
+      const itens = fila.filter(p => p.status === status).sort((a,b) => status === 'publicada'
         ? String(b.publicado_em || b.data_publicacao || '').localeCompare(String(a.publicado_em || a.data_publicacao || ''))
         : String(a.data_publicacao || 'z').localeCompare(String(b.data_publicacao || 'z')));
       return `<section><h2>${rotulo} <small>${itens.length}</small></h2>${itens.length ? `<ul>${itens.map(p =>
@@ -445,6 +454,13 @@ function stCalendario(){
   const itens = vis.filter(p => p.data_publicacao).map(p => { const d = new Date(p.data_publicacao);
     return { id:p.id, titulo:p.titulo, cor:ST_COR_STATUS[p.status], de:isoDia(d), hora:hh(d), arrasta:true,
       classe: stAtrasada(p) ? 'atras' : '', pontos:pontos(p), dica:`${p.codigo}, ${stRotStatus(p.status)}` }; });
+  const adicionais = (studioM.destinos || []).filter(d => d.data_destino && (!f.rede || f.rede === d.rede)
+    && vis.some(p => p.id === d.publicacao_id && new Date(p.data_publicacao).getTime() !== Date.parse(d.data_destino)));
+  for (const d of adicionais){
+    const p = vis.find(p => p.id === d.publicacao_id), data = new Date(d.data_destino);
+    itens.push({ id:p.id, titulo:p.titulo + ' · ' + (STUDIO_REDES[d.rede]?.l || d.rede), de:isoDia(data),
+      hora:hh(data), arrasta:false, cor:ST_COR_STATUS[p.status], pontos:pontos(p), dica:d.estado });
+  }
   const semData = vis.filter(p => !p.data_publicacao && ['ideia', 'producao', 'aprovacao', 'pronta'].includes(p.status));
   const redesUsadas = [...new Set(studioM.pubs.flatMap(p => p.redes || []))].filter(r => STUDIO_REDES[r]);
   $('#main').innerHTML = `${stTopo('Calendário', '')}
@@ -629,6 +645,7 @@ async function stPublicacao(cod){
         </section>` : ''}
       </div>
       <div class="st-pub-dir">
+        <section class="card" id="st-destinos"></section>
         <section class="card"><h3 style="display:flex;align-items:center;gap:10px">O plano
             <button class="btn ghost mini" style="margin-left:auto" onclick="copiar($('#sp-legenda').value)">${ic('copy')} Copiar a legenda</button></h3>
           ${pub.status === 'pronta' ? '<div class="aviso-box warn" style="margin-top:10px">Aprovada. Mudar a legenda devolve para aprovação (o resto do plano, não).</div>' : ''}
@@ -640,6 +657,7 @@ async function stPublicacao(cod){
             || '<li class="small muted">Nada.</li>'}</ol></section>
       </div>
     </div>`;
+  stDestinos(pub);
   stPlanoLigar();
   const arte = pub.imagens?.length ? stArte(pub) : Promise.resolve();
   /* as versões e os comentários na arte (1.4.0), depois que a arte está na tela */
@@ -1120,4 +1138,87 @@ async function stRecApagar(id){
   const { error } = await sb.from('studio_recursos').delete().eq('id', id);
   if (error) return toast(error.message, true);
   stCfgRecursos();
+}
+
+function stDestinos(pub){
+  const el = $('#st-destinos');
+  if (!studioM.destinos){ el.textContent = 'Destinos disponíveis após a migração 1.8.0.'; return; }
+  const lista = studioM.destinos.filter(d => d.publicacao_id === pub.id);
+  el.innerHTML = '<h3>Destinos</h3>' + lista.map(d => `<article><b>${esc(STUDIO_REDES[d.rede]?.l || d.rede)}</b>
+    <span>${esc(d.estado)} · ${esc(fmtDT(d.data_destino))}</span>
+    ${d.link?.startsWith('https://') ? `<a href="${esc(d.link)}" target="_blank" rel="noopener">Ver publicação</a>` : ''}
+    ${podeAprovarStudio() && !(d.rede === 'instagram' && (pub.ig_media_id || (pub.publicar_auto !== false && pub.status === 'pronta'))) ?
+    `<button class="btn mini" data-editar="${esc(d.rede)}">Registrar</button>` : ''}</article>`).join('')
+    + `<div class="acts"><select id="st-adaptar" aria-label="Canal da adaptação">${['linkedin','instagram','facebook'].map(r=>`<option value="${r}">${STUDIO_REDES[r].l}</option>`).join('')}</select><button class="btn mini" id="st-adaptar-ok">Criar adaptação</button></div>`;
+  el.querySelectorAll('[data-editar]').forEach(b => b.onclick = () => {
+    const d = lista.find(x => x.rede === b.dataset.editar);
+    const data = d.data_destino ? new Date(d.data_destino) : null;
+    const local = data ? new Date(+data-data.getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
+    abreModal(`<h3>Registrar destino · ${esc(STUDIO_REDES[d.rede].l)}</h3><form id="st-dest-form">
+      <label>Estado <select name="estado">${['pendente','agendada','publicada'].map(e=>`<option ${e===d.estado?'selected':''}>${e}</option>`).join('')}</select></label>
+      <label>Data e hora <input type="datetime-local" name="data" value="${local}"></label>
+      <label>Link da publicação <input type="url" name="link" value="${esc(d.link || '')}"></label>
+      <button class="btn solid">Guardar registro</button></form>`);
+    $('#st-dest-form').onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const {error} = await sb.rpc('studio_destino_registrar',{p_id:pub.id,p_rede:d.rede,p_versao:pub.versao,p_estado:f.get('estado'),
+        p_data:f.get('data') ? new Date(f.get('data')).toISOString() : null,p_link:f.get('link')});
+      if(error) return toast(error.message,true);
+      fechaModal(); await stRecarregarTela();
+    };
+  });
+  $('#st-adaptar-ok').onclick = async e => {
+    const b=e.currentTarget; b.disabled=true;
+    try {
+      const {data,error}=await sb.rpc('studio_adaptar',{p_id:pub.id,p_rede:$('#st-adaptar').value});
+      if(error || data?.status!=='ok') return toast(motivoRPC(data,error,'Não foi possível criar a adaptação'),true);
+      location.hash='#/'+data.codigo;
+    } finally { b.disabled=false; }
+  };
+}
+
+async function stCampanhas(id){
+  const main=$('#main');
+  const [camp,colecoes,vinculos]=await Promise.all([sb.from('studio_campanhas').select('*').order('prazo'),
+    sb.from('foto_colecoes').select('id,nome'),sb.from('studio_campanha_pecas').select('*')]);
+  if(camp.error || colecoes.error || vinculos.error){
+    main.innerHTML=stTopo('Campanhas','Confira o acesso e a migração 1.8.0.',[]); return;
+  }
+  if(!id){
+    main.innerHTML=stTopo('Campanhas','Planejamento e resultados da equipe.', ['<button class="btn solid" id="camp-nova">Nova campanha</button>'])
+      + camp.data.map(c=>`<article class="card"><h2><a href="#/campanhas/${esc(c.id)}">${esc(c.nome)}</a></h2><p>${esc(c.objetivo)}</p><small>${esc(c.prazo || 'Sem prazo')}</small></article>`).join('');
+    $('#camp-nova').onclick=()=>{
+      abreModal(`<h3>Nova campanha</h3><form id="camp-form"><label>Nome <input required name="nome"></label><label>Objetivo <textarea required name="objetivo"></textarea></label>
+        <label>Prazo <input type="date" name="prazo"></label><label>Responsável <select name="responsavel">${state.membros.map(m=>`<option value="${m.registro}" ${m.registro===stEu()?'selected':''}>${esc(m.nome)}</option>`).join('')}</select></label>
+        <label>Coleção de mídia <select name="colecao_id"><option value="">Sem coleção</option>${colecoes.data.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></label><button class="btn solid">Criar</button></form>`);
+      $('#camp-form').onsubmit=async e=>{
+        e.preventDefault();const f=Object.fromEntries(new FormData(e.target)); const b=e.submitter;b.disabled=true;
+        const {data,error}=await sb.from('studio_campanhas').insert({...f, prazo:f.prazo||null,colecao_id:f.colecao_id||null}).select('id').single();
+        if(error){b.disabled=false;return toast(error.message,true)} fechaModal(); location.hash='#/campanhas/'+data.id;
+      };
+    };return;
+  }
+  const c=camp.data.find(c=>c.id===id);if(!c)return stNaoAchou('campanha');
+  const ids=new Set(vinculos.data.filter(v=>v.campanha_id===id).map(v=>v.publicacao_id));
+  const pecas=studioM.pubs.filter(p=>ids.has(p.id)), livres=studioM.pubs.filter(p=>!vinculos.data.some(v=>v.publicacao_id===p.id) && p.status!=='arquivada');
+  const destinos=(studioM.destinos || []).filter(d=>ids.has(d.publicacao_id));
+  const resumo=[...new Set(destinos.map(d=>d.rede))].map(r=>{
+    const linhas=destinos.filter(d=>d.rede===r);return `<li>${esc(STUDIO_REDES[r]?.l||r)} · ${linhas.filter(d=>d.estado==='publicada').length} de ${linhas.length} publicados</li>`;
+  }).join('');
+  const metricas=ids.size ? await sb.from('studio_ig_midias_ultimas').select('publicacao_id,alcance,interacoes').in('publicacao_id',[...ids]) : {data:[]};
+  main.innerHTML=stTopo(c.nome,esc(c.objetivo),['<a class="btn ghost" href="#/campanhas">Campanhas</a>'])+
+    `<section class="card"><p>${esc(state.membros.find(m=>m.registro===c.responsavel)?.nome || c.responsavel)} · ${esc(c.prazo || 'Sem prazo')}</p>
+    ${c.colecao_id?`<a href="#/banco/colecao/${c.colecao_id}">Abrir coleção · ${esc(colecoes.data.find(x=>x.id===c.colecao_id)?.nome)}</a>`:''}
+    <h2>Peças</h2><ul>${pecas.map(p=>`<li><a href="#/${esc(p.codigo)}">${esc(p.codigo)} · ${esc(p.titulo)}</a></li>`).join('')}</ul>
+    ${livres.length?`<select id="camp-peca" aria-label="Peça para vincular">${livres.map(p=>`<option value="${p.id}">${esc(p.codigo)} · ${esc(p.titulo)}</option>`).join('')}</select><button id="camp-vincular" class="btn mini">Vincular peça</button>`:''}
+    <h2>Resultados por canal</h2><ul>${resumo}</ul>${(metricas.data||[]).map(m=>`<p>Instagram · ${esc(pecas.find(p=>p.id===m.publicacao_id)?.codigo)} · alcance ${esc(m.alcance??'—')} · interações ${esc(m.interacoes??'—')}</p>`).join('')}
+    <label for="camp-conclusao">Conclusão da equipe</label><textarea id="camp-conclusao">${esc(c.conclusao||'')}</textarea><button id="camp-salvar" class="btn mini">Guardar conclusão</button></section>`;
+  if($('#camp-vincular')) $('#camp-vincular').onclick=async()=>{
+    const {error}=await sb.from('studio_campanha_pecas').insert({campanha_id:id,publicacao_id:$('#camp-peca').value});
+    if(error)return toast(error.message,true); await stCampanhas(id);
+  };
+  $('#camp-salvar').onclick=async()=>{
+    const {error}=await sb.from('studio_campanhas').update({conclusao:$('#camp-conclusao').value}).eq('id',id);
+    toast(error?error.message:'Conclusão guardada.',!!error);
+  };
 }

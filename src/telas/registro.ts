@@ -11,7 +11,7 @@ registrarTela('analytics', { secao: 'analytics', desenha: async () => (await imp
 registrarTela('pautas', { secao: 'pautas', desenha: async () => (await import('./pautas')).telaPautas() });
 registrarTela('feed', { secao: 'feed', desenha: async () => (await import('./feed')).telaFeed() });
 /* o banco de imagens (1.3.0): a galeria é nova; a avaliação, a de sempre (legado) */
-registrarTela('banco', { secao: 'banco', desenha: async (rt) => rt.sub === 'avaliar' ? legado('banco').desenha(rt) : (await import('./banco')).telaBanco(rt.sub) });
+registrarTela('banco', { secao: 'banco', desenha: async (rt) => rt.sub === 'avaliar' ? legado('banco').desenha(rt) : (await import('./banco')).telaBanco(rt.sub, rt.sub2) });
 registrarTela('versoes', { secao: 'versoes', desenha: async () => (await import('./versoes')).telaVersoes() });
 
 /* a aba Integrações mora nas configurações do legado (mod-studio): ele

@@ -336,3 +336,6 @@
 .canal-etapas small { color:var(--muted); font-weight:400; }
 .canal-etapas ul { padding:0; list-style:none; }
 .canal-etapas li a { display:grid; gap:6px; padding:14px 0; border-bottom:1px solid var(--line); color:var(--ink); overflow-wrap:anywhere; }
+#st-destinos article { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 0; border-bottom:1px solid var(--line); }
+#st-dest-form, #camp-form { display:grid; gap:14px; }
+#camp-form label, #st-dest-form label { display:grid; gap:5px; }

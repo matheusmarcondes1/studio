@@ -7,6 +7,10 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.8.0', data: 'dezembro de 2026', titulo: 'Campanhas e destinos', itens: [
+    'Vincule peças e uma coleção de mídia a uma campanha, acompanhe os resultados por canal e guarde a conclusão.',
+    'Registre o agendamento ou a publicação por destino e crie adaptações para aprovação. Requer a migração db/studio-1.8.0_campanhas.sql.'
+  ] },
   { versao: '1.7.0', data: 'dezembro de 2026', titulo: 'Mesa editorial e pesquisa de pautas', itens: [
     'Acompanhe ideias e publicações por canal e salve temas de pesquisa para consultar artigos recentes.',
     'Combine lâminas de modelos diferentes, monte convites e ensaios visuais e exporte uma lâmina ou a sequência em WebP.',

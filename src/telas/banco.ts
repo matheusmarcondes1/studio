@@ -84,9 +84,9 @@ const paginaDe = (f: Item) => f.pagina || (f.banco === 'unsplash' ? `https://uns
   : f.banco === 'pexels' ? `https://www.pexels.com/photo/${encodeURIComponent(f.banco_id)}/` : f.imagem || f.midia || null);
 
 /* ---------------- carregar ---------------- */
-export async function telaBanco(secao: string | null = null): Promise<void> {
-  if (secao === 'equipe' || secao === 'galeria') {
-    bc.f = { tipo: '', tema: '', familia: '', orientacao: '', origem: secao === 'equipe' ? 'propria' : '', colecao: '', q: '' };
+export async function telaBanco(secao: string | null = null, colecao: string | null = null): Promise<void> {
+  if (secao === 'equipe' || secao === 'galeria' || secao === 'colecao') {
+    bc.f = { tipo: '', tema: '', familia: '', orientacao: '', origem: secao === 'equipe' ? 'propria' : '', colecao: secao === 'colecao' ? colecao || '' : '', q: '' };
     bc.mostrar = PAGINA;
   }
   $('#main').innerHTML = topo() + '<div id="bc-corpo" class="bc-tela"><div class="carregando"><span class="spin"></span> Carregando o banco…</div></div>';
