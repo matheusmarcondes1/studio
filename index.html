@@ -25,16 +25,18 @@ try{ if (localStorage.getItem('nd.tema') === 'claro') document.documentElement.d
 <link rel="manifest" href="/identidade/v1/manifest.webmanifest">
 <meta name="theme-color" content="#050807">
 <link rel="stylesheet" href="/identidade/v1/identity.css">
+<link rel="stylesheet" href="/identidade/v1/assinaturas.css">
 <style>#main[hidden] + .nd-network{display:none} @media(min-width:901px){#main + .nd-network{margin-inline-start:var(--lt-w)}}</style>
 </head>
 <body>
+<a id="studio-salto" href="#main" hidden onclick="event.preventDefault(); document.getElementById('main').focus()">Pular para o conteúdo</a>
 
 <div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
 
 <!-- LOGIN: a conta da equipe, a mesma do SOMA -->
 <div class="login-wrap" id="v-login" hidden>
   <div class="login">
-    <div class="lg"><span class="nd-signature"><span class="nd-brand-name">NeuroDynamics </span>Studio</span></div>
+    <div class="lg"><span class="nd-lockup nd-lockup-studio"><span>NeuroDynamics Studio</span></span></div>
 
     <div class="lg-modo" id="lg-login">
       <h1>Studio</h1>
@@ -88,7 +90,7 @@ try{ if (localStorage.getItem('nd.tema') === 'claro') document.documentElement.d
 <!-- O menu lateral: o mesmo desenho do SOMA (ds/neuro.css e soma-base.css) -->
 <header id="hd" hidden>
   <div class="lt-topo">
-    <a class="lt-marca" id="lt-marca" href="#/" aria-label="Início do Studio"><span class="nd-signature"><span class="nd-brand-name">NeuroDynamics </span>Studio</span>
+    <a class="lt-marca" id="lt-marca" href="#/" aria-label="Início do Studio"><span class="nd-lockup nd-lockup-studio"><span>NeuroDynamics Studio</span></span>
       <img class="lt-simbolo" src="https://brand.neurodynamics.dev/assets/icon-square-solid-white.png" alt=""></a>
     <button class="lt-recolher" id="lt-recolher" onclick="alternarLateral()" aria-controls="hd" aria-expanded="true"
       aria-label="Recolher o menu" title="Recolher o menu">
@@ -137,7 +139,7 @@ try{ if (localStorage.getItem('nd.tema') === 'claro') document.documentElement.d
     aria-controls="hd" aria-expanded="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
       stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
-  <a class="tm-marca" href="#/" aria-label="Início do Studio"><span class="nd-signature"><span class="nd-brand-name">NeuroDynamics </span>Studio</span></a>
+  <a class="tm-marca" href="#/" aria-label="Início do Studio"><span class="nd-lockup nd-lockup-studio"><span>NeuroDynamics Studio</span></span></a>
   <button class="tm-bt" id="busca-abre-m" onclick="abrirPaleta()" aria-label="Buscar">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
       stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
@@ -146,11 +148,11 @@ try{ if (localStorage.getItem('nd.tema') === 'claro') document.documentElement.d
 
 <!-- BUSCA: "/" ou Ctrl/⌘ K -->
 <div id="paleta" hidden onclick="if (event.target.id === 'paleta') fecharPaleta()">
-  <div class="pl-cx" role="dialog" aria-label="Buscar">
+  <div class="pl-cx" role="dialog" aria-modal="true" aria-label="Buscar">
     <div class="pl-topo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
         stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-      <input id="pl-q" autocomplete="off" spellcheck="false" placeholder="Buscar telas, publicações, modelos…"
+      <input aria-label="Buscar telas e publicações" id="pl-q" autocomplete="off" spellcheck="false" placeholder="Buscar telas, publicações, modelos…"
         oninput="buscarNaPaleta()" onkeydown="teclaPaleta(event)">
       <button class="pl-fecha" onclick="fecharPaleta()" aria-label="Fechar">esc</button>
     </div>
@@ -160,7 +162,7 @@ try{ if (localStorage.getItem('nd.tema') === 'claro') document.documentElement.d
   </div>
 </div>
 
-<main id="main" hidden></main>
+<main id="main" aria-label="Conteúdo do Studio" tabindex="-1" hidden></main>
 <footer class="nd-network" aria-label="NeuroDynamics">
   <a href="https://neurodynamics.dev">NeuroDynamics</a>
   <a href="https://selecao.neurodynamics.dev">Processo seletivo</a>

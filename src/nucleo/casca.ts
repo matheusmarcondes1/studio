@@ -85,7 +85,9 @@ function telaDe(rt: Rota): Tela | null {
 const secaoDe = (rt: Rota) => telaDe(rt)?.secao ?? '';
 
 let desenhando = 0;
+let ultimoEndereco = "";
 export async function render(rt: Rota = route()): Promise<void> {
+  const eu = ++desenhando;
   const tela = telaDe(rt);
   const main = $('#main');
   marcarMenu(rt);
@@ -93,22 +95,24 @@ export async function render(rt: Rota = route()): Promise<void> {
   if (!tela){
     main.innerHTML = cabecalho({ espaco: 'Studio', titulo: 'Nada neste endereço',
       lead: `<a href="#/">Voltar ao início</a>.` });
-    return;
-  }
-  if (tela.permite && !tela.permite()){
+  } else if (tela.permite && !tela.permite()){
     main.innerHTML = cabecalho({ espaco: 'Studio', titulo: 'Sem acesso a esta tela',
       lead: 'Esta parte do Studio é da gestão da comunicação: quem aprova as publicações e o admin.' });
-    return;
+  } else {
+    try { await tela.desenha(rt); }
+    catch (e){
+      if (eu !== desenhando) return;
+      console.error(e);
+      main.innerHTML = cabecalho({ espaco: 'Studio', titulo: 'Não carregou',
+        lead: `Esta tela não pôde ser aberta (${esc((e as Error).message)}). Verifique a conexão e recarregue a página.` });
+    }
   }
-  const eu = ++desenhando;
-  try { await tela.desenha(rt); }
-  catch (e){
-    if (eu !== desenhando) return;
-    console.error(e);
-    main.innerHTML = cabecalho({ espaco: 'Studio', titulo: 'Não carregou',
-      lead: `Esta tela não pôde ser aberta (${esc((e as Error).message)}). Verifique a conexão e recarregue a página.` });
-  }
-  if (eu === desenhando) marcarMenu(route());
+  if (eu !== desenhando) return;
+  marcarMenu(route());
+  const titulo = main.querySelector('h1');
+  document.title = (titulo?.textContent?.trim() || 'Início') + ' · Studio';
+  if (ultimoEndereco !== location.href) main.focus({ preventScroll: true });
+  ultimoEndereco = location.href;
 }
 window.addEventListener('hashchange', () => {
   if (!state.perfil || !state.pode.acessar) return;
@@ -126,7 +130,7 @@ interface Item { r?: string; rot?: string; ic?: string; divisor?: string; fora?:
   filhos?: { sub: string; rot: string }[]; quando?: () => boolean }
 const ARVORE: Item[] = [
   { r: '', rot: 'Início', ic: 'inicio' },
-  { divisor: 'Publicações' },
+  { divisor: 'Planejamento' },
   { r: 'quadro', rot: 'Quadro', ic: 'quadro' },
   { r: 'calendario', rot: 'Calendário', ic: 'cal' },
   { r: 'ideias', rot: 'Ideias', ic: 'lampada' },
@@ -134,17 +138,17 @@ const ARVORE: Item[] = [
   { r: 'criar', rot: 'Criar publicação', ic: 'plus' },
   { r: 'modelos', rot: 'Modelos', ic: 'molde' },
   { r: 'banco', rot: 'Banco de imagens', ic: 'galeria', filhos: [{ sub: 'galeria', rot: 'Galeria' }, { sub: 'avaliar', rot: 'Avaliação' }] },
-  { divisor: 'Desempenho' },
+  { divisor: 'Publicação e resultados' },
+  { r: 'feed', rot: 'Prévia do feed', ic: 'imagem' },
   { r: 'publicados', rot: 'Publicados', ic: 'grade' },
   { r: 'analytics', rot: 'Analytics', ic: 'grafico' },
-  { r: 'feed', rot: 'Prévia do feed', ic: 'imagem' },
   { divisor: 'Ajustes' },
   { r: 'config', rot: 'Configurações', ic: 'engrenagem', filhos: [
     { sub: 'acesso', rot: 'Acesso e aprovação' }, { sub: 'contas', rot: 'Contas da equipe' },
     { sub: 'integracoes', rot: 'Integrações' }, { sub: 'recursos', rot: 'Recursos de imagem' }] },
-  { divisor: 'NeuroDynamics' },
+  { divisor: 'Plataformas' },
   { rot: 'SOMA', ic: 'externo', fora: SOMA_URL },
-  { rot: 'Manual da marca', ic: 'marca', fora: 'https://brand.neurodynamics.dev' }
+  { rot: 'Brand', ic: 'marca', fora: 'https://brand.neurodynamics.dev' }
 ];
 
 export function desenharMenu(): void {
@@ -235,6 +239,7 @@ export function alternarGaveta(): void {
   b?.setAttribute('aria-expanded', String(aberta));
   b?.setAttribute('aria-label', aberta ? 'Fechar o menu' : 'Abrir o menu');
   sincronizarGaveta();
+  if (aberta) document.querySelector<HTMLElement>('#hd .lt-item[aria-current], #lt-marca')?.focus();
 }
 export function fecharMenu(): void {
   document.body.classList.remove('menu-open');
@@ -272,17 +277,29 @@ export function registrarBusca(f: FonteBusca): void {
   const ix = FONTES_BUSCA.findIndex(x => x.fonte === f.fonte);
   if (ix >= 0) FONTES_BUSCA[ix] = f; else FONTES_BUSCA.push(f);
 }
-const acoesDaCasca = (): ItemBusca[] => ARVORE.filter(it => it.rot && !it.divisor && !it.fora)
-  .map(it => ({ titulo: it.rot as string, sub: 'Tela do Studio', href: '#/' + (it.r || '') }))
-  .concat([{ titulo: 'Notas de versão do Studio', sub: 'O que mudou em cada versão', href: '#/versoes' }]);
+const acoesDaCasca = (): ItemBusca[] => ARVORE.flatMap(it => {
+  if (!it.rot || it.fora || (it.quando && !it.quando())) return [];
+  const href = '#/' + (it.r || '');
+  return [
+    { titulo: it.rot, sub: 'Tela do Studio', href },
+    ...(it.filhos || []).map(f => ({ titulo: f.rot, sub: it.rot!, href: href + '/' + f.sub }))
+  ];
+}).concat([{ titulo: 'Notas de versão do Studio', sub: 'O que mudou em cada versão', href: '#/versoes' }]);
+let focoAntesDaBusca: HTMLElement | null = null;
 let plSel = 0, plItens: ItemBusca[] = [];
 export function abrirPaleta(): void {
   const p = $('#paleta'); if (!p) return;
+  if (p.hidden) focoAntesDaBusca = document.activeElement as HTMLElement;
   p.hidden = false;
   const q = $('#pl-q') as HTMLInputElement; q.value = ''; q.focus();
   buscarNaPaleta();
 }
-export function fecharPaleta(): void { const p = $('#paleta'); if (p) p.hidden = true; }
+export function fecharPaleta(): void {
+  const p = $('#paleta'); if (!p || p.hidden) return;
+  p.hidden = true;
+  focoAntesDaBusca?.focus({ preventScroll: true });
+  focoAntesDaBusca = null;
+}
 export function buscarNaPaleta(): void {
   const termo = ($('#pl-q') as HTMLInputElement).value.trim();
   const grupos: { rotulo: string; itens: ItemBusca[] }[] = [];
@@ -317,7 +334,7 @@ export function teclaPaleta(e: KeyboardEvent): void {
   if (e.key === 'ArrowDown'){ e.preventDefault(); plSel = Math.min(plSel + 1, plItens.length - 1); marcarPaleta(); }
   else if (e.key === 'ArrowUp'){ e.preventDefault(); plSel = Math.max(plSel - 1, 0); marcarPaleta(); }
   else if (e.key === 'Enter'){ e.preventDefault(); abrirDaPaleta(plSel); }
-  else if (e.key === 'Escape'){ e.preventDefault(); fecharPaleta(); }
+  else if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); fecharPaleta(); }
 }
 export function abrirDaPaleta(ix: number): void {
   const it = plItens[ix]; if (!it) return;
@@ -326,12 +343,22 @@ export function abrirDaPaleta(ix: number): void {
 }
 
 document.addEventListener('keydown', e => {
+  if (e.key === 'Tab' && !$('#paleta').hidden){
+    const controles = document.querySelectorAll<HTMLElement>('#paleta input, #paleta button');
+    const primeiro = controles[0], ultimo = controles[controles.length - 1];
+    if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+    else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+  }
   if (e.key === 'Enter' && !($('#v-login') as HTMLElement).hidden){
     const modo = (e.target as HTMLElement)?.closest?.('.lg-modo') || document.querySelector('.lg-modo:not([hidden])');
     const botao = modo?.querySelector<HTMLButtonElement>('.lg-go');
     if (botao && !botao.disabled) botao.click();
   }
-  if (e.key === 'Escape'){ fechaModal(); fecharMenu(); fecharPaleta(); }
+  if (e.key === 'Escape'){
+    if (!$('#paleta').hidden) { fecharPaleta(); return; }
+    if (document.body.classList.contains('menu-open')) { fecharMenu(); $('#burger')?.focus(); return; }
+    fechaModal();
+  }
   if (!state.perfil) return;
   const alvo = e.target as HTMLElement;
   const digitando = /^(INPUT|TEXTAREA|SELECT)$/.test(alvo?.tagName) || alvo?.isContentEditable;
@@ -392,7 +419,7 @@ export async function sair(): Promise<void> {
 
 /* ---------------- a sessão ---------------- */
 function mostrarCasca(sim: boolean): void {
-  ['#hd', '#topo-m', '#main'].forEach(s => { const e = $(s) as HTMLElement | null; if (e) e.hidden = !sim; });
+  ['#studio-salto', '#hd', '#topo-m', '#main'].forEach(s => { const e = $(s) as HTMLElement | null; if (e) e.hidden = !sim; });
   sincronizarGaveta();
 }
 function telaSemAcesso(titulo: string, texto: string): void {
