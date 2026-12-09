@@ -129,14 +129,15 @@ async function pageStudio(sub, sub2){
 /* A mesma publicação pode pertencer a mais de um canal. A fila usa a
    ficha original para manter a versão e as decisões de aprovação. */
 function stCanal(sub){
-  const rede = sub === 'linkedin' ? 'linkedin' : 'instagram';
+  const canais = ['instagram', 'linkedin', 'facebook'];
+  const rede = canais.includes(sub) ? sub : canais[0];
   const nome = STUDIO_REDES[rede].l;
   const pubs = studioM.pubs.filter(p => p.redes?.includes(rede) && p.status !== 'arquivada');
   const etapas = [['ideia','Ideias'], ['producao','Em produção'], ['aprovacao','Em aprovação'],
     ['pronta','Prontas para publicar'], ['publicada','Publicadas']];
   $('#main').innerHTML = stTopo(nome, 'Planejamento editorial do canal.',
     [`<button class="btn solid" onclick="stModalIdeia('${rede}')">${ic('plus')} Ideia para ${nome}</button>`]) +
-    `<nav class="canal-nav" aria-label="Canal editorial">${['instagram','linkedin'].map(k =>
+    `<nav class="canal-nav" aria-label="Canal editorial">${canais.map(k =>
       `<a href="#/canais/${k}" ${rede === k ? 'aria-current="page"' : ''}>${esc(STUDIO_REDES[k].l)}</a>`).join('')}</nav>
     <div class="canal-etapas">${etapas.map(([status,rotulo]) => {
       const itens = pubs.filter(p => p.status === status).sort((a,b) => status === 'publicada'
@@ -577,7 +578,7 @@ const ST_COMO = {
   youtube:   ['Thumbnail: “Detalhes” → “Miniatura” → enviar.', 'Tela final: “Tela final” → importar do vídeo ou pôr os elementos sobre os espaços da arte.'],
   tiktok:    ['Capa: escolha “Enviar capa” ao publicar o vídeo.'],
   x:         ['Até 280 caracteres: corte a legenda se precisar.'],
-  facebook:  ['Programe pela Meta Business Suite junto com o Instagram, se for o caso.'],
+  facebook:  ['Na Meta Business Suite, escolha a Página do Facebook como destino, adicione a arte e a legenda aprovadas e confirme a publicação ou o agendamento.'],
   whatsapp:  ['Quadrado é o que aparece inteiro na conversa. Mande a imagem primeiro e o texto embaixo.'],
   site:      ['Peça a quem cuida do site para subir a imagem e o texto.']
 };
@@ -601,7 +602,8 @@ async function stPublicacao(cod){
   $('#main').innerHTML = cabecalho({ espaco:'Studio', titulo:pub.titulo, codigo:pub.codigo, voltar:['Quadro', '#/quadro'],
       lead:`${[tipo?.[1], pub.formato && STUDIO_FORMATOS[pub.formato], (pub.redes || []).map(r => STUDIO_REDES[r]?.l).filter(Boolean).join(', ')].filter(Boolean).map(esc).join(', ') || 'Sem tipo nem rede ainda'}
         ${pub.data_publicacao ? `, <b>${esc(stQuando(pub.data_publicacao))}</b>` : ''}`,
-      acoes:[`${pub.formato === 'texto' ? '' : `<a class="btn ${pub.imagens?.length ? 'ghost' : 'solid'} mini" href="#/${esc(pub.codigo)}/arte">${ic('imagem')} ${!pub.imagens?.length ? 'Criar a arte' : pub.peca ? 'Editar a arte' : 'Fazer no criador'}</a>
+      acoes:[`${pub.status === 'pronta' && pub.redes?.includes('facebook') ? '<a class="btn solid mini" href="https://business.facebook.com/latest/content_calendar" target="_blank" rel="noopener">Agendar no Facebook ↗</a>' : ''}
+        ${pub.formato === 'texto' ? '' : `<a class="btn ${pub.imagens?.length ? 'ghost' : 'solid'} mini" href="#/${esc(pub.codigo)}/arte">${ic('imagem')} ${!pub.imagens?.length ? 'Criar a arte' : pub.peca ? 'Editar a arte' : 'Fazer no criador'}</a>
         <button class="btn ghost mini" onclick="stModalArtes('${pub.id}')">${ic('subir')} ${!pub.imagens?.length ? 'Subir artes prontas' : pub.peca ? 'Trocar por artes prontas' : 'Trocar as artes'}</button>`}
         ${pub.status !== 'arquivada' ? `<button class="btn ghost mini" onclick="stArquivar('${pub.id}')">Arquivar</button>` : `<button class="btn ghost mini" onclick="stMover('${pub.id}','ideia')">Desarquivar</button>`}
         ${podeApagar ? ibtn('trash', 'Apagar', `stExcluir('${pub.id}')`) : ''}`] }) + `
