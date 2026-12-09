@@ -14,6 +14,16 @@ import { chamar, ErroStudio, type Integracao } from '../instagram/api';
 
 const DOC_META = 'https://github.com/matheusmarcondes1/studio/blob/main/docs/meta-app.md';
 
+function fontesEditoriais(): string {
+  const cfg = state.studioCfg;
+  const bancos = [['Unsplash', 'unsplash_chave'], ['Pexels', 'pexels_chave'], ['Pixabay', 'pixabay_chave']];
+  return `<section class="card int-fontes"><h3>Fontes editoriais</h3><dl>
+    <div><dt><a href="#/pautas">Crossref</a></dt><dd>Pesquisa de artigos · acesso público</dd></div>
+    <div><dt><a href="#/banco/galeria">Iconify</a></dt><dd>Ícones · acesso público</dd></div>
+    ${bancos.map(([nome, campo]) => `<div><dt>${nome}</dt><dd>${!cfg ? 'Estado indisponível' : cfg[campo] ? 'Chave cadastrada' : 'Sem chave cadastrada'}</dd></div>`).join('')}
+    </dl>${souAdmin() ? '<a href="#/config/contas">Configurar chaves dos bancos de mídia</a>' : ''}</section>`;
+}
+
 export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
   el.innerHTML = '<div class="carregando"><span class="spin"></span></div>';
   let r: { integracao: Integracao | null; execucoes: { acao: string; origem: string; inicio: string; status: string; detalhe?: Record<string, unknown> }[] };
@@ -21,7 +31,7 @@ export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
   catch (e){
     el.innerHTML = `<div class="aviso-box ${(e as ErroStudio).status === 'sem_funcao' ? 'warn' : 'err'}">${esc((e as Error).message)}</div>
       <p class="small muted">Para conectar o Instagram, a migração <code>db/studio-1.1.0_instagram.sql</code> precisa estar no banco e a Edge Function
-      <code>studio-instagram</code> publicada. O passo a passo está em <a href="${DOC_META}" target="_blank" rel="noopener">docs/meta-app.md</a>.</p>`;
+      <code>studio-instagram</code> publicada. O passo a passo está em <a href="${DOC_META}" target="_blank" rel="noopener">docs/meta-app.md</a>.</p>` + fontesEditoriais();
     return;
   }
   const i = r.integracao;
@@ -29,6 +39,7 @@ export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
   const gestao = podeGerirStudio();
   el.innerHTML = `<div class="int-grade">
     <section class="card int-conta">${i ? conectada(i) : desconectada()}</section>
+    ${fontesEditoriais()}
     <section class="card int-pub"><h3>${ic('raio')} A publicação automática</h3>
       <p class="small muted">Na data marcada, o Studio publica sozinho no Instagram o que está em <b>Pronta para publicar</b>. Só a versão aprovada sai; mexer depois da aprovação devolve para aprovação.</p>
       <label class="cr-chave"><input type="checkbox" id="int-auto" ${cfg.publicacao_auto !== false ? 'checked' : ''} ${gestao ? '' : 'disabled'} onchange="intCfg()">

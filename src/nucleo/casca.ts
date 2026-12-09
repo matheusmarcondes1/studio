@@ -76,7 +76,7 @@ export const legado = (sec: string): Tela => ({ secao: sec, desenha: async (rt) 
   const w = window as unknown as { pageStudio: (a: string | null, b: string | null) => unknown };
   return w.pageStudio(rt.r === 'quadro' ? null : rt.r, rt.sub);
 } });
-for (const r of ['quadro', 'calendario', 'ideias', 'criar', 'modelos', 'banco', 'config']) registrarTela(r, legado(r));
+for (const r of ['campanhas', 'canais', 'quadro', 'calendario', 'ideias', 'criar', 'modelos', 'banco', 'config']) registrarTela(r, legado(r));
 
 function telaDe(rt: Rota): Tela | null {
   if (/^post-\d+$/i.test(rt.r)) return legado('quadro');
@@ -127,13 +127,16 @@ interface Item { r?: string; rot?: string; ic?: string; divisor?: string; fora?:
 const ARVORE: Item[] = [
   { r: '', rot: 'Início', ic: 'inicio' },
   { divisor: 'Publicações' },
+  { r: 'campanhas', rot: 'Campanhas', ic: 'quadro' },
+  { r: 'canais', rot: 'Por canal', ic: 'grade' },
   { r: 'quadro', rot: 'Quadro', ic: 'quadro' },
   { r: 'calendario', rot: 'Calendário', ic: 'cal' },
+  { r: 'pautas', rot: 'Pesquisa de pautas', ic: 'lupa' },
   { r: 'ideias', rot: 'Ideias', ic: 'lampada' },
   { divisor: 'Criação' },
   { r: 'criar', rot: 'Criar publicação', ic: 'plus' },
   { r: 'modelos', rot: 'Modelos', ic: 'molde' },
-  { r: 'banco', rot: 'Banco de imagens', ic: 'galeria', filhos: [{ sub: 'galeria', rot: 'Galeria' }, { sub: 'avaliar', rot: 'Avaliação' }] },
+  { r: 'banco', rot: 'Banco de imagens', ic: 'galeria', filhos: [{ sub: 'galeria', rot: 'Galeria' }, { sub: 'equipe', rot: 'Mídia da equipe' }, { sub: 'avaliar', rot: 'Avaliação' }] },
   { divisor: 'Desempenho' },
   { r: 'publicados', rot: 'Publicados', ic: 'grade' },
   { r: 'analytics', rot: 'Analytics', ic: 'grafico' },

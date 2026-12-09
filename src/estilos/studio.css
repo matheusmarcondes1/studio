@@ -301,3 +301,41 @@
 .kt-banco .chip{display:inline-flex;gap:4px;align-items:center}
 .kt-lista{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;max-height:55vh;overflow:auto}
 .kt-lista label{align-items:center}
+
+.mesa-editorial {
+  padding: clamp(24px, 4vw, 54px);
+  margin-bottom: 24px;
+  border-radius: 18px;
+  background: linear-gradient(90deg, #061511 14%, rgba(6,21,17,.85) 51%, transparent), #061511 url('/editorial/bancada.webp') right center / auto 145% no-repeat;
+  color: #f3f5ef;
+}
+.mesa-editorial h2 { font: 500 clamp(32px, 5vw, 64px)/1 var(--font-display), sans-serif; letter-spacing: -.055em; margin: 0 0 28px; color: inherit; }
+.mesa-editorial div, .pauta-busca div { display: flex; flex-wrap: wrap; gap: 10px; }
+.mesa-editorial a { padding: 10px 14px; border-radius: 6px; background: #102820; color: #f3f5ef; text-decoration: none; }
+.mesa-editorial a:first-child { color: #101811; background: #cedc00; }
+.mesa-editorial a:hover, .mesa-editorial a:focus-visible { text-decoration: underline; }
+.pauta-busca, .pauta-resultados { max-width: 960px; }
+.pauta-busca label { display: block; margin-bottom: 8px; }
+.pauta-busca input { flex: 1 1 220px; min-width: 0; }
+.pauta-resultados { margin-top: 24px; }
+.pauta-artigo { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 20px 0; border-top: 1px solid var(--line); }
+.pauta-artigo div { flex: 1 1 320px; }
+.pauta-artigo small { color: var(--muted); }
+.pauta-artigo h2 { margin: 4px 0; font-size: clamp(17px, 2vw, 23px); }
+.pauta-artigo h2 a { color: var(--ink); text-decoration: none; }
+.pauta-artigo h2 a:hover { text-decoration: underline; }
+.int-fontes { padding: 18px; }
+.int-fontes dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.int-fontes dd { margin: 0; color: var(--muted); }
+.canal-nav,.pauta-acompanhados,#pauta-temas { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-block:16px; }
+.canal-nav a { border-bottom:2px solid transparent; color:var(--muted); padding:10px 14px; }
+.canal-nav a[aria-current] { border-color:var(--syn-borda); color:var(--ink); }
+.canal-etapas { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:18px; }
+.canal-etapas section { border-top:1px solid var(--line2); padding-top:15px; }
+.canal-etapas h2 { font-size:17px; }
+.canal-etapas small { color:var(--muted); font-weight:400; }
+.canal-etapas ul { padding:0; list-style:none; }
+.canal-etapas li a { display:grid; gap:6px; padding:14px 0; border-bottom:1px solid var(--line); color:var(--ink); overflow-wrap:anywhere; }
+#st-destinos article { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 0; border-bottom:1px solid var(--line); }
+#st-dest-form, #camp-form { display:grid; gap:14px; }
+#camp-form label, #st-dest-form label { display:grid; gap:5px; }
