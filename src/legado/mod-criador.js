@@ -390,7 +390,7 @@ function crCores(estilo){
    Servidas deste repositório (studio/), para o canvas não ficar
    "sujo" e a exportação funcionar. O imagotipo e a logo do LABBIO
    são silhuetas: pintadas com source-in, saem na cor de cada tema. */
-const CR_MARCAS = { branco:'marcas/nro-imagotipo-branco.png', nro:'marcas/nro-imagotipo.png', labbio:'marcas/labbio.png', simbolo:'marcas/nro-simbolo.png' };
+const CR_MARCAS = { branco:'marcas/nro-imagotipo-branco.png', nro:'marcas/nro-imagotipo.png', labbio:'marcas/labbio.png', simbolo:'marcas/nro-marca-quadrada.png' };
 const crMarca = {};
 /* recorta a área com tinta — a logo do LABBIO vem com muita margem */
 function crApara(img){
