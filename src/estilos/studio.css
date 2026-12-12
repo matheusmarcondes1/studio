@@ -28,7 +28,7 @@
 .gr-mira{stroke:var(--line2);stroke-width:1}
 .gr-grade{stroke:var(--line);stroke-width:1}
 .gr-tx{fill:var(--dim);font:500 10.5px/1 var(--font-mono, 'IBM Plex Mono'),monospace}
-.gr-cat{fill:var(--muted);font:500 12px/1 var(--font-body, 'Instrument Sans'),sans-serif}
+.gr-cat{fill:var(--muted);font:500 12px/1 var(--font-body, 'NRO Serif'),serif}
 .gr-num{fill:var(--ink);font:600 11.5px/1 var(--font-mono, 'IBM Plex Mono'),monospace}
 .gr-dica{position:fixed;z-index:400;pointer-events:none;background:var(--toast);border:1px solid var(--line2);border-radius:var(--r-sm, 8px);
   padding:7px 10px;display:grid;gap:2px;box-shadow:0 8px 24px rgba(var(--sombra-rgb),.28);max-width:260px}
