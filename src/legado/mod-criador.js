@@ -390,7 +390,7 @@ function crCores(estilo){
    Servidas deste repositório (studio/), para o canvas não ficar
    "sujo" e a exportação funcionar. O imagotipo e a logo do LABBIO
    são silhuetas: pintadas com source-in, saem na cor de cada tema. */
-const CR_MARCAS = { branco:'marcas/nro-imagotipo-branco.png', nro:'marcas/nro-imagotipo.png', labbio:'marcas/labbio.png', simbolo:'marcas/nro-simbolo.png' };
+const CR_MARCAS = { branco:'marcas/nro-imagotipo-branco.png', nro:'marcas/nro-imagotipo.png', labbio:'marcas/labbio.png', simbolo:'marcas/nro-marca-quadrada.png' };
 const crMarca = {};
 /* recorta a área com tinta — a logo do LABBIO vem com muita margem */
 function crApara(img){
@@ -927,7 +927,7 @@ function crAncora(g, altura, pref, y0, y1){
   const f = crVertical(g) && pref > .5 ? .55 : pref;
   return Math.max(y0, y0 + (y1 - y0 - altura) * f);
 }
-const crApoioOp = (g, extra = {}) => ({ fonte: crFonte(400, g.u * (extra.tam || 33), '"Instrument Sans"'), lh: g.u * (extra.tam || 33) * 1.42,
+const crApoioOp = (g, extra = {}) => ({ fonte: crFonte(400, g.u * (extra.tam || 33), '"NRO Serif"'), lh: g.u * (extra.tam || 33) * 1.42,
   cor: extra.cor || g.fg2, maxL: extra.maxL || g.larg, x: extra.x ?? g.x0, alinhar: extra.alinhar || g.alinhar,
   corD: g.acT, fundoD: g.ac, sobreD: g.sobreAc, destaque: g.estilo.destaque });
 const crItens = v => (Array.isArray(v) ? v : String(v || '').split('\n')).map(s => String(s).trim()).filter(Boolean);
@@ -1703,7 +1703,7 @@ function crLComparar(ctx, g, c){
     crEscreve(ctx, rot, { fonte: crFonte(800, tamR), lh: tamR * 1.02, cor: corRot, maxL: cw - pad * 2, x: cx + pad, y: cy + pad, esp: -tamR * .02, caixaAlta: g.estilo.caixaAlta });
     if (txt){
       const op = crApoioOp(g, { tam: 32, x: cx + pad, maxL: cw - pad * 2, alinhar:'esquerda', cor: corTxt });
-      const tx = crEncaixa(ctx, txt, u * 34, { peso: 500, lhF: 1.36, fam: '"Instrument Sans"', maxL: cw - pad * 2, maxA: ch - pad * 2 - tamR * 1.3,
+      const tx = crEncaixa(ctx, txt, u * 34, { peso: 500, lhF: 1.36, fam: '"NRO Serif"', maxL: cw - pad * 2, maxA: ch - pad * 2 - tamR * 1.3,
         x: cx + pad, cor: corTxt, alinhar:'esquerda', corD: op.corD, destaque: op.destaque, fundoD: op.fundoD, sobreD: op.sobreD });
       crEscreve(ctx, txt, { ...tx, y: cy + pad + tamR * 1.02 + u * 22 });
     }
@@ -1805,7 +1805,7 @@ function crLFicha(ctx, g, c){
     pares.forEach(([a, b], n) => {
       const yy = y1 + n * tam * 2.1;
       crEscreve(ctx, a, { fonte: crFonte(600, tam * .82), lh: tam * 1.2, cor: g.fg2, maxL: rotW - u * 20, x: g.x0, y: yy + tam * .08, esp: tam * .08, caixaAlta: true, maxLinhas: 1 });
-      crEscreve(ctx, b, { fonte: crFonte(500, tam, '"Instrument Sans"'), lh: tam * 1.2, cor: g.fg, maxL: g.larg - rotW, x: g.x0 + rotW, y: yy, maxLinhas: 1 });
+      crEscreve(ctx, b, { fonte: crFonte(500, tam, '"NRO Serif"'), lh: tam * 1.2, cor: g.fg, maxL: g.larg - rotW, x: g.x0 + rotW, y: yy, maxLinhas: 1 });
       if (n < pares.length - 1){ ctx.fillStyle = crRgba(g.fg, .12); ctx.fillRect(g.x0, yy + tam * 1.65, g.larg, Math.max(1, u * 1.5)); }
     });
   }
@@ -2530,7 +2530,7 @@ let _crFontes = null;
 function crFontes(){
   if (_crFontes) return _crFontes;
   _crFontes = Promise.all(['800 100px Archivo', '700 100px Archivo', '600 100px Archivo', '500 100px Archivo',
-    '400 30px "Instrument Sans"', '500 30px "Instrument Sans"', '500 30px "IBM Plex Mono"', '600 30px "IBM Plex Mono"', '400 30px "IBM Plex Mono"'].map(f => document.fonts.load(f))).catch(() => {});
+    '400 30px "NRO Serif"', '500 30px "NRO Serif"', '500 30px "IBM Plex Mono"', '600 30px "IBM Plex Mono"', '400 30px "IBM Plex Mono"'].map(f => document.fonts.load(f))).catch(() => {});
   return _crFontes;
 }
 
@@ -3169,7 +3169,7 @@ function crREADME(){
  'Modelos: '+Object.keys(CR_MODELOS).join(', ')+'.\nTamanhos: '+Object.entries(CR_TAMANHOS).map(([k,t])=>`${k} (${t.w} × ${t.h})`).join(', ')+'.\nTemas: '+Object.keys(CR_TEMAS).join(', ')+'.\n\n'+
  'Leiautes e campos:\n'+Object.entries(CR_LAYOUTS).map(([k,l])=>'- '+k+': '+l.campos.map(c=>c[0]).join(', ')).join('\n')+
  '\n\nLimites: 2 MB, de 1 a 20 lâminas, título de até 200 caracteres e campos de até 10.000 caracteres. Campos não listados são recusados.\n\n'+
- 'Marca: uma família por peça; Synapse só como acento curto, nunca logo ou fundo. Gradientes e brilho apenas em Cortex. Archivo em títulos e rótulos, Instrument Sans no corpo; Plex Mono apenas para códigos e dados. Sem pílulas, emojis ou texto justificado. Use os arquivos branco e preto próprios do imagotipo.\n\n'+
+ 'Marca: uma família por peça; Synapse só como acento curto, nunca logo ou fundo. Gradientes e brilho apenas em Cortex. Archivo em títulos e rótulos, NRO Serif no corpo; Plex Mono apenas para códigos e dados. Sem pílulas, emojis ou texto justificado. Use os arquivos branco e preto próprios do imagotipo.\n\n'+
  'Linguagem: português brasileiro, frases diretas e formais, caixa de frase, sem travessão nem ponto médio como separador. Não explique o óbvio. Nomes fictícios: Lucas Andrade, Beatriz Lacerda e Renata Brandão.\n';
 }
 function crBaixarREADME(){const blob=new Blob([crREADME()],{type:'text/markdown;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='studio-ia.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
