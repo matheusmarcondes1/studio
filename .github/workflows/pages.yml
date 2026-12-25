@@ -8,11 +8,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
+# Um grupo por ramo: um PR não espera a publicação do main nem outro PR, e
+# um envio novo no mesmo PR cancela o teste do anterior. No main, nada é
+# cancelado.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   testar:
     runs-on: ubuntu-latest
@@ -23,29 +24,35 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Só o Chromium sem janela, que é o que os testes usam. As bibliotecas do
+      # sistema já vêm na imagem do ubuntu-latest (ela traz o Chrome): sem o
+      # --with-deps não há apt a esperar.
+      - run: npx playwright install --only-shell chromium
       - run: npm run typecheck
       - run: npm run test:unidade
       - run: npm run test:navegador
         env:
           CHROMIUM_PATH: ''
+      # O site sai do mesmo job que o testou; publicar só o põe no ar.
+      - if: github.event_name != 'pull_request'
+        run: npx vite build
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
   publicar:
     if: github.event_name != 'pull_request'
     needs: testar
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
       - id: deploy
         uses: actions/deploy-pages@v4
