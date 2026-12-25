@@ -107,10 +107,15 @@ const difere = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
 
   /* a galeria */
   await ir(p, '#/studio/modelos', 1500);
-  /* Studio 1.4.0: 18 modelos novos (42 ao todo); as prévias desenham uma de cada vez */
+  /* as prévias desenham uma de cada vez. A conta sai do catálogo (CR_MODELOS), não de um número
+     fixo: modelo novo que ficar fora da galeria, ou repetido nela, reprova aqui */
   await p.waitForFunction(() => document.querySelectorAll('.cr-card').length && [...document.querySelectorAll('.cr-card')].every(c => c.querySelector('canvas')), null, { timeout:30000 }).catch(() => {});
-  const cards = await p.evaluate(() => [...document.querySelectorAll('.cr-card')].map(c => !!c.querySelector('canvas')));
-  confere('a galeria tem os 42 modelos, cada um com a prévia', cards.length === 42 && cards.every(Boolean), cards.length);
+  const gal = await p.evaluate(() => ({
+    catalogo: Object.keys(CR_MODELOS).sort(),
+    cards: [...document.querySelectorAll('.cr-card')].map(c => c.querySelector('.cr-card-prev').dataset.modelo).sort(),
+    semPrevia: [...document.querySelectorAll('.cr-card')].filter(c => !c.querySelector('canvas')).length }));
+  confere('a galeria tem todos os modelos do catálogo, cada um uma vez e com a prévia',
+    gal.catalogo.length >= 42 && gal.cards.join() === gal.catalogo.join() && !gal.semPrevia, gal);
 
   /* o criador */
   await ir(p, '#/studio/criar/aniversario', 2500);
