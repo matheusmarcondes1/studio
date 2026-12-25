@@ -2,7 +2,8 @@
    no lugar do de verdade), serve e executa cada testes/t-*.mjs e cada
    testes/soma/*.mjs num processo próprio, vários ao mesmo tempo (um por
    núcleo, no máximo quatro). Sai 1 se algum falhar.
-   Uso: node testes/rodar.mjs [filtro…] [--sem-build] [--serie] */
+   No CI, --parte=1/2 e --parte=2/2 dividem os arquivos entre duas máquinas.
+   Uso: node testes/rodar.mjs [filtro…] [--sem-build] [--serie] [--parte=1/2] */
 import { execSync, spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -25,10 +26,18 @@ const passa = f => !filtro.length || filtro.some(x => f.includes(x));
 const doStudio = readdirSync(aqui).filter(f => /^t-.*\.mjs$/.test(f) && passa(f)).sort();
 /* os testes que vieram do SOMA (testes/soma/): scripts que saem com 1 se algo falhar */
 const doSoma = readdirSync(aqui + 'soma').filter(f => f.endsWith('.mjs') && f !== 'compat.mjs').map(f => 'soma/' + f).filter(passa).sort();
-/* os do SOMA são os mais demorados: entram primeiro na fila, o maior na frente */
-const PRIMEIROS = ['soma/studio.mjs', 'soma/studio-artes.mjs', 'soma/fotos.mjs'];
-const peso = f => { const i = PRIMEIROS.indexOf(f); return i < 0 ? PRIMEIROS.length : i; };
-const fila = [...doSoma, ...doStudio].sort((a, b) => peso(a) - peso(b));
+/* quanto cada um leva, em segundos, sozinho no CI: serve só para pôr os demorados
+   na frente e equilibrar as partes. Arquivo novo entra com 10; não precisa constar aqui */
+const PESO = { 'soma/studio.mjs': 43, 'soma/studio-artes.mjs': 27, 'soma/fotos.mjs': 18, 't-06-banco.mjs': 11,
+  't-08-fora.mjs': 6, 't-07-revisao.mjs': 7, 't-01-casca.mjs': 5, 't-09-kit.mjs': 4, 't-03-contas.mjs': 2, 't-02-legado.mjs': 2 };
+const peso = f => PESO[f] ?? 10;
+const todos = [...doSoma, ...doStudio].sort((a, b) => peso(b) - peso(a));
+const [parte, partes] = (process.argv.find(a => a.startsWith('--parte='))?.slice(8) || '1/1').split('/').map(Number);
+if (!(parte >= 1 && parte <= partes)) throw new Error('--parte pede algo como 1/2');
+/* cada arquivo, do mais demorado ao mais rápido, vai para a parte menos cheia */
+const baldes = Array.from({ length: partes }, () => ({ soma: 0, arquivos: [] }));
+for (const f of todos){ const b = baldes.reduce((m, x) => x.soma < m.soma ? x : m); b.soma += peso(f); b.arquivos.push(f); }
+const fila = baldes[parte - 1].arquivos, n = fila.length;
 const vagas = process.argv.includes('--serie') ? 1 : Math.min(4, availableParallelism());
 let falhas = 0, total = 0;
 
@@ -60,6 +69,5 @@ async function vaga(){
 }
 await Promise.all(Array.from({ length: vagas }, vaga));
 srv.close();
-const n = doStudio.length + doSoma.length;
 console.log(`\n${n - falhas} de ${n} arquivos de teste passaram (${total} verificações).`);
 process.exit(falhas ? 1 : 0);

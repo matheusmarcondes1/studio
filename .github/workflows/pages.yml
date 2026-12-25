@@ -15,8 +15,13 @@ concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Duas máquinas: cada uma roda metade dos testes de navegador; a primeira
+  # também confere os tipos, roda os testes de unidade e gera o site.
   testar:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        parte: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,15 +33,17 @@ jobs:
       # sistema já vêm na imagem do ubuntu-latest (ela traz o Chrome): sem o
       # --with-deps não há apt a esperar.
       - run: npx playwright install --only-shell chromium
-      - run: npm run typecheck
-      - run: npm run test:unidade
-      - run: npm run test:navegador
+      - if: matrix.parte == 1
+        run: npm run typecheck
+      - if: matrix.parte == 1
+        run: npm run test:unidade
+      - run: npm run test:navegador -- --parte=${{ matrix.parte }}/2
         env:
           CHROMIUM_PATH: ''
       # O site sai do mesmo job que o testou; publicar só o põe no ar.
-      - if: github.event_name != 'pull_request'
+      - if: matrix.parte == 1 && github.event_name != 'pull_request'
         run: npx vite build
-      - if: github.event_name != 'pull_request'
+      - if: matrix.parte == 1 && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist

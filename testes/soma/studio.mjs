@@ -57,8 +57,9 @@ const pixels = p => p.evaluate(() => { const c = document.getElementById('cr-cv'
   return Array.from(x.getImageData(0, 0, c.width, c.height).data.filter((v, i) => i % 23 === 0)); });
 const difere = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
 
+/* os quatro cenários abaixo têm cada um o seu contexto de navegador: rodam ao mesmo tempo */
 /* ================= admin: o quadro ================= */
-{
+const admin = (async () => {
   const { ctx, p, erros } = await abrir({ hash:'#/studio' });
   const menu = await p.evaluate(() => [...document.querySelectorAll('#lt-nav .lt-sec .lt-item .lt-rot')].map(e => e.textContent));
   confere('o menu do Studio tem as telas', ['Quadro','Calendário','Ideias','Criar publicação','Modelos','Configurações'].every(x => menu.includes(x)), menu);
@@ -192,18 +193,18 @@ const difere = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
   await p.keyboard.press('Escape');
   confere('nenhum erro de página (admin)', !erros.length, erros);
   await ctx.close();
-}
+})();
 
 /* ================= quem não tem Studio ================= */
-{
+const fora = (async () => {
   const { ctx, p, erros } = await abrir({ stub: stubFora });
   confere('sem grupo do Studio, a tela explica e o menu não aparece', await p.evaluate(() => !document.querySelector('#v-aviso').hidden && document.querySelector('#hd').hidden));
   await ir(p, '#/studio/POST-3');
   confere('e nem pelo endereço direto a publicação abre', await p.evaluate(() => !/Jornal Nacional/.test(document.querySelector('#main')?.textContent || '')));
   confere('nenhum erro de página (fora)', !erros.length, erros);
   await ctx.close();
-}
-{
+})();
+const membro = (async () => {
   /* direto no endereço, antes de os grupos chegarem: a rota espera */
   const { ctx, p, erros } = await abrir({ stub: stubMembro, hash:'#/studio/POST-3' });
   confere('quem está no grupo de acesso entra pelo endereço direto', await p.evaluate(() => location.hash === '#/POST-3' && /Jornal Nacional/.test(document.querySelector('#main h1')?.textContent || '')));
@@ -213,10 +214,10 @@ const difere = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
     && !document.querySelector('#st-cfg .btn.solid')));
   confere('nenhum erro de página (membro)', !erros.length, erros);
   await ctx.close();
-}
+})();
 
 /* ================= celular ================= */
-{
+const celular = (async () => {
   const { ctx, p, erros } = await abrir({ vp:{ width:390, height:844 }, hash:'#/studio' });
   confere('celular: o quadro sem rolagem horizontal', await semRolagem(p));
   await ir(p, '#/studio/criar/projeto', 2500);
@@ -228,8 +229,9 @@ const difere = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
   confere('celular: a publicação sem rolagem horizontal', await semRolagem(p));
   confere('nenhum erro de página (celular)', !erros.length, erros);
   await ctx.close();
-}
+})();
 
+await Promise.all([admin, fora, membro, celular]);
 await nav.close();
 console.log(falhas ? `\n${falhas} falha(s).` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);
