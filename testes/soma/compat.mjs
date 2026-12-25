@@ -5,6 +5,7 @@
    Quem está logado sai de window.__teste.conta: 'ana' (admin, o stub de
    sempre), 'diego' (o "stubFora": sem grupo do Studio) e 'bruno' (o
    "stubMembro": no grupo de acesso). */
+import { esperarOciosa } from '../ajuda.mjs';
 export const BASE = 'http://127.0.0.1:8771/';
 export const mapear = h => {
   /* a avaliação do banco de imagens mora em #/banco/avaliar desde a 1.3.0 (#/banco é a galeria) */
@@ -14,6 +15,7 @@ export const mapear = h => {
 };
 const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 export async function preparar(p, { conta = 'ana', teste = {} } = {}){
+  esperarOciosa(p);
   await p.route('https://brand.neurodynamics.dev/**', r => r.fulfill({ contentType: 'image/png', body: PNG1 }));
   await p.addInitScript(t => { window.__teste = t; }, { conta, ...teste });
 }

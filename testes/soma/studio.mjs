@@ -56,8 +56,11 @@ const semRolagem = p => p.evaluate(() => document.documentElement.scrollWidth <=
 const pixels = p => p.evaluate(() => { const c = document.getElementById('cr-cv'); const x = c.getContext('2d');
   return Array.from(x.getImageData(0, 0, c.width, c.height).data.filter((v, i) => i % 23 === 0)); });
 const difere = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
+/* a arte redesenha sozinha depois da mudança: espera até 5 s ela ficar diferente */
+const mudaDe = async (p, antes) => { for (let i = 0; i < 25; i++){ if (difere(antes, await pixels(p))) return true; await p.waitForTimeout(200); } return false; };
 
-/* os quatro cenários abaixo têm cada um o seu contexto de navegador: rodam ao mesmo tempo */
+/* cada cenário abaixo tem o seu contexto de navegador. O admin, o mais longo, roda ao mesmo
+   tempo que os outros três, que vão em fila */
 /* ================= admin: o quadro ================= */
 const admin = (async () => {
   const { ctx, p, erros } = await abrir({ hash:'#/studio' });
@@ -118,10 +121,10 @@ const admin = (async () => {
   const a0 = await pixels(p);
   confere('a peça desenha', a0.some(v => v > 0));
   await p.fill('#crc-titulo', 'Bruno *Tavares*'); await p.waitForTimeout(400);
+  confere('mudar o nome muda a arte', await mudaDe(p, a0));
   const a1 = await pixels(p);
-  confere('mudar o nome muda a arte', difere(a0, a1));
   await p.click('.cr-chave:has-text("LABBIO") input'); await p.waitForTimeout(400);
-  confere('a logo do LABBIO entra (e as marcas carregaram)', difere(a1, await pixels(p)) && await p.evaluate(() => !!crMarca.labbio && !!crMarca.nro));
+  confere('a logo do LABBIO entra (e as marcas carregaram)', await mudaDe(p, a1) && await p.evaluate(() => !!crMarca.labbio && !!crMarca.nro));
   await p.click('.cr-tema[title="Ion"]'); await p.waitForTimeout(300);
   confere('o tema troca', await p.evaluate(() => criador.peca.estilo.tema === 'ion'));
   await p.selectOption('#cr-novo-lay', 'lista');
@@ -196,15 +199,16 @@ const admin = (async () => {
 })();
 
 /* ================= quem não tem Studio ================= */
-const fora = (async () => {
+const outros = (async () => {
+{
   const { ctx, p, erros } = await abrir({ stub: stubFora });
   confere('sem grupo do Studio, a tela explica e o menu não aparece', await p.evaluate(() => !document.querySelector('#v-aviso').hidden && document.querySelector('#hd').hidden));
   await ir(p, '#/studio/POST-3');
   confere('e nem pelo endereço direto a publicação abre', await p.evaluate(() => !/Jornal Nacional/.test(document.querySelector('#main')?.textContent || '')));
   confere('nenhum erro de página (fora)', !erros.length, erros);
   await ctx.close();
-})();
-const membro = (async () => {
+}
+{
   /* direto no endereço, antes de os grupos chegarem: a rota espera */
   const { ctx, p, erros } = await abrir({ stub: stubMembro, hash:'#/studio/POST-3' });
   confere('quem está no grupo de acesso entra pelo endereço direto', await p.evaluate(() => location.hash === '#/POST-3' && /Jornal Nacional/.test(document.querySelector('#main h1')?.textContent || '')));
@@ -214,10 +218,10 @@ const membro = (async () => {
     && !document.querySelector('#st-cfg .btn.solid')));
   confere('nenhum erro de página (membro)', !erros.length, erros);
   await ctx.close();
-})();
+}
 
 /* ================= celular ================= */
-const celular = (async () => {
+{
   const { ctx, p, erros } = await abrir({ vp:{ width:390, height:844 }, hash:'#/studio' });
   confere('celular: o quadro sem rolagem horizontal', await semRolagem(p));
   await ir(p, '#/studio/criar/projeto', 2500);
@@ -229,9 +233,10 @@ const celular = (async () => {
   confere('celular: a publicação sem rolagem horizontal', await semRolagem(p));
   confere('nenhum erro de página (celular)', !erros.length, erros);
   await ctx.close();
+}
 })();
 
-await Promise.all([admin, fora, membro, celular]);
+await Promise.all([admin, outros]);
 await nav.close();
 console.log(falhas ? `\n${falhas} falha(s).` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);
