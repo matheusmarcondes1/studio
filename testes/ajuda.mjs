@@ -21,10 +21,25 @@ export async function navegador(){
   return chromium.launch(caminho ? { executablePath: caminho } : {});
 }
 
+/* Os testes rodam vários ao mesmo tempo, então uma espera fixa (waitForTimeout) pode
+   acabar antes de a página ter a vez no processador. Aqui, depois do tempo pedido,
+   ela ainda espera a página ficar ociosa três vezes seguidas (no máximo 5 s a mais). */
+export function esperarOciosa(page){
+  const espera = page.waitForTimeout.bind(page);
+  page.waitForTimeout = async ms => {
+    await espera(ms);
+    await page.evaluate(() => new Promise(ok => {
+      setTimeout(ok, 5000); let n = 0;
+      const passo = () => { if (++n > 3) ok(); else requestIdleCallback(() => requestAnimationFrame(passo)); };
+      passo();
+    })).catch(() => {});   /* a página navegou ou fechou no meio */
+  };
+}
+
 /* abre o Studio em #/<hash>, com as escolhas do Supabase falso */
 export async function abrir(browser, hash = '', teste = {}, opcoes = {}){
   const ctx = await browser.newContext({ viewport: opcoes.viewport || { width: 1440, height: 900 }, deviceScaleFactor: 1, ...(opcoes.ctx || {}) });
-  const page = await ctx.newPage();
+  const page = await ctx.newPage(); esperarOciosa(page);
   const erros = [];
   page.on('pageerror', e => erros.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) erros.push(m.text()); });
