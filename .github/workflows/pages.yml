@@ -1,28 +1,19 @@
-# Publica o Studio no GitHub Pages (studio.neurodynamics.dev) a cada push
-# no main: confere os tipos, roda os testes e serve o dist/ do Vite.
-name: Pages
+name: Esforço
+# Ramo descartável: repete os testes para achar os que oscilam. Não publica nada.
 on:
   push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+    branches: [claude/ci-esforco]
 permissions:
   contents: read
-# Um grupo por ramo: um PR não espera a publicação do main nem outro PR, e
-# um envio novo no mesmo PR cancela o teste do anterior. No main, nada é
-# cancelado.
-concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # Duas máquinas: cada uma roda metade dos testes de navegador; a primeira
-  # também confere os tipos, roda os testes de unidade e gera o site.
   testar:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 14
       matrix:
         parte: [1, 2]
+        vez: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,37 +21,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Só o Chromium sem janela, que é o que os testes usam. As bibliotecas do
-      # sistema já vêm na imagem do ubuntu-latest (ela traz o Chrome): sem o
-      # --with-deps não há apt a esperar.
       - run: npx playwright install --only-shell chromium
-      - if: matrix.parte == 1
-        run: npm run typecheck
-      - if: matrix.parte == 1
-        run: npm run test:unidade
       - run: npm run test:navegador -- --parte=${{ matrix.parte }}/2
         env:
           CHROMIUM_PATH: ''
-      # O site sai do mesmo job que o testou; publicar só o põe no ar.
-      - if: matrix.parte == 1 && github.event_name != 'pull_request'
-        run: npx vite build
-      - if: matrix.parte == 1 && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-  publicar:
-    if: github.event_name != 'pull_request'
-    needs: testar
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
