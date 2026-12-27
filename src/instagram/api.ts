@@ -78,6 +78,25 @@ export const lerArrancada = (dias: number) => lerRpc<ArrancadaLida>('studio_ig_a
 export const lerDia = (dia: string) => lerRpc<DiaInteiro>('studio_ig_dia', { p_dia: dia }, V19);
 export const salvarPesos = (pesos: Pesos) => lerRpc<{ status: string; pesos: Pesos }>('studio_ig_pesos_salvar', { p_pesos: pesos }, V19);
 
+/* 1.10.0: cada indicador em janelas do mesmo tamanho, 12 meses para trás. k 0 é a de agora, 1 a anterior, -1 a mesma época do
+   ano anterior. Os campos _dias são a soma dos dias; os sem ele, o total que a Meta dá para a janela inteira */
+export type Modo = 'dias' | 'semana' | 'mes' | 'dia';
+export interface JanelaLida extends Contagem { k: number; de: string; ate: string; alcance?: number; visualizacoes?: number; engajadas?: number; interacoes?: number;
+  alcance_dias?: number; visualizacoes_dias?: number; engajadas_dias?: number; interacoes_dias?: number; novos?: number; deixaram?: number; ritmo?: number; ritmo_posts?: number }
+export interface Tendencias { status: string; modo: Modo; dias: number; ate: string; aberta: boolean; desde?: string | null; janelas: JanelaLida[] }
+export interface Marcada { codigo: string; titulo: string; status: string; formato?: string | null; marcada: string; saiu: string | null; no_prazo: boolean; remarcada: boolean }
+export interface Cronograma { status: string; dias: number; ate: string; fonte: 'conta' | 'studio'; janelas: { k: number; de: string; ate: string; posts?: number; marcados?: number; no_prazo?: number }[]; marcadas: Marcada[] }
+export type PostNaIdade = PostCurto & { alcance?: number | null; interacoes?: number | null; salvos?: number | null; compartilhamentos?: number | null };
+export interface NaIdade { status: string; horas?: number; post: PostNaIdade | null; outros: PostNaIdade[] }
+export interface DiaDaConta extends Contagem { dia: string; alcance?: number | null; visualizacoes?: number | null; engajadas?: number | null; interacoes?: number | null; novos?: number | null; deixaram?: number | null }
+export interface PostDaJanela extends PostCurto, Contagem { alcance?: number | null; interacoes?: number | null; visualizacoes?: number | null; seguiram?: number | null }
+export interface Dentro { status: string; de: string; ate: string; dias: DiaDaConta[]; posts: PostDaJanela[] }
+const V110 = 'studio-1.10.0_tendencias';
+export const lerTendencias = (modo: Modo, dias = 30, ref: string | null = null) => lerRpc<Tendencias>('studio_ig_tendencias', { p_modo: modo, p_dias: dias, p_ref: ref }, V110);
+export const lerCronograma = (dias = 30) => lerRpc<Cronograma>('studio_cronograma', { p_dias: dias }, V110);
+export const lerNaIdade = () => lerRpc<NaIdade>('studio_ig_na_idade', {}, V110);
+export const lerDentro = (de: string, ate: string) => lerRpc<Dentro>('studio_ig_dentro', { p_de: de, p_ate: ate }, V110);
+
 /* A Edge Function: o motivo real do erro vem no corpo da resposta */
 const MOTIVOS: Record<string, string> = {
   sem_sessao: 'A sessão expirou. Entre de novo.',
