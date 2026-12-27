@@ -139,6 +139,7 @@ const ARVORE: { nome?: string; itens: Item[] }[] = [
   { nome: 'Desempenho', itens: [
     { r: 'publicados', rot: 'Publicados', ic: 'megafone' },
     { r: 'analytics', rot: 'Analytics', ic: 'relatorio' },
+    { r: 'interacoes', rot: 'Interações', ic: 'historico' },
     { r: 'feed', rot: 'Prévia do feed', ic: 'grade' }] },
   { nome: 'Ajustes', itens: [
     { r: 'config', rot: 'Configurações', ic: 'ajustes', filhos: [

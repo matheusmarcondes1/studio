@@ -6,6 +6,7 @@
    studio-instagram, que é quem tem o token (no Vault).
    ============================================================ */
 import { sb } from '../nucleo/estado';
+import type { Arrancada, Contagem, HoraLida, Pesos } from './interacoes';
 
 export interface Integracao {
   conectada?: boolean; caminho?: string; usuario?: string | null; nome?: string | null; foto?: string | null;
@@ -42,11 +43,11 @@ export interface Analytics {
 
 export class ErroStudio extends Error { constructor(msg: string, public status?: string) { super(msg); } }
 
-async function lerRpc<T>(nome: string, args: Record<string, unknown>): Promise<T> {
+async function lerRpc<T>(nome: string, args: Record<string, unknown>, migracao = 'studio-1.1.0_instagram'): Promise<T> {
   const { data, error } = await sb.rpc(nome, args);
   if (error){
-    if (/does not exist|42883|PGRST202/.test(error.message || '') || error.code === '42883')
-      throw new ErroStudio('Falta aplicar a migração db/studio-1.1.0_instagram.sql no banco.', 'sem_migracao');
+    if (/does not exist|42883|PGRST202/.test(error.message || '') || ['42883', 'PGRST202'].includes(error.code || ''))
+      throw new ErroStudio(`Falta aplicar a migração db/${migracao}.sql no banco.`, 'sem_migracao');
     throw new ErroStudio(error.message);
   }
   if (data?.status && data.status !== 'ok') throw new ErroStudio(data.status === 'sem_permissao' ? 'Sem permissão.' : data.status, data.status);
@@ -56,6 +57,20 @@ export const lerPainel = (dias: number) => lerRpc<Painel>('studio_ig_painel', { 
 export const lerPublicados = (limite = 120) => lerRpc<{ status: string; posts: Post[] }>('studio_ig_publicados', { p_limite: limite });
 export const lerAnalytics = (dias: number) => lerRpc<Analytics>('studio_ig_analytics', { p_dias: dias });
 export const vincular = (media: string, publicacao: string | null) => lerRpc<{ status: string }>('studio_ig_vincular', { p_media: media, p_publicacao: publicacao });
+
+/* 1.9.0: quando as pessoas interagem. As contagens vêm cruas: os pesos entram na tela (interacoes.ts) */
+export interface PostCurto { media_id: string; publicado_em: string; produto?: string | null; tipo?: string | null; link?: string | null; miniatura?: string | null;
+  titulo?: string | null; codigo?: string | null; pilar?: string | null; formato?: string | null }
+export interface DiaLido extends Contagem { dia: string; fonte: 'conta' | 'posts' }
+export interface MesLido { status: string; mes: string; desde: string | null; hoje: string; pesos: Partial<Pesos> | null; dias: DiaLido[]; anterior: (Contagem & { ate: string }) | null; posts: PostCurto[] }
+export interface SemanaLida { status: string; inicio: string; semanas: number; desde: string | null; pesos: Partial<Pesos> | null; horas: HoraLida[]; sem_hora: Contagem; posts: PostCurto[];
+  programados: { codigo: string; titulo: string; status: string; data_publicacao: string }[] }
+export interface ArrancadaLida { status: string; dias: number; sem_leitura: number; posts: (PostCurto & Arrancada)[] }
+const V19 = 'studio-1.9.0_interacoes';
+export const lerMes = (mes: string | null) => lerRpc<MesLido>('studio_ig_mes', { p_mes: mes }, V19);
+export const lerSemana = (inicio: string | null, semanas = 1) => lerRpc<SemanaLida>('studio_ig_semana', { p_inicio: inicio, p_semanas: semanas }, V19);
+export const lerArrancada = (dias: number) => lerRpc<ArrancadaLida>('studio_ig_arrancada', { p_dias: dias }, V19);
+export const salvarPesos = (pesos: Pesos) => lerRpc<{ status: string; pesos: Pesos }>('studio_ig_pesos_salvar', { p_pesos: pesos }, V19);
 
 /* A Edge Function: o motivo real do erro vem no corpo da resposta */
 const MOTIVOS: Record<string, string> = {

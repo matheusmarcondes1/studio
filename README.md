@@ -31,7 +31,7 @@ Os testes de navegador geram um build à parte (`vite build --mode teste`, em
 | `src/nucleo/soma.js` | Cópia fiel das utilidades da casca do SOMA que o legado usa |
 | `src/nucleo/global.ts` | Expõe em `window` o que o legado chama pelo nome |
 | `src/legado/` | `mod-studio.js`, `mod-criador.js`, `mod-fotos.js`: vieram do SOMA quase intactos, como scripts clássicos (os `onclick` dependem de escopo global) |
-| `src/telas/` | As telas novas, em TypeScript (o início, publicados, analytics, feed, integrações, o banco de imagens, a revisão, editar fora) |
+| `src/telas/` | As telas novas, em TypeScript (o início, publicados, analytics, interações, feed, integrações, o banco de imagens, a revisão, editar fora) |
 | `src/exportar/` | O SVG de cada lâmina (um contexto que imita o do canvas), o pacote para editar e o kit de vídeo |
 | `src/instagram/` | A conversa com a Edge Function e o JPEG de publicação |
 | `src/graficos/` | Os gráficos em barrinhas das telas, com dica, teclado e tabela dos números |
@@ -58,7 +58,7 @@ redireciona os endereços antigos (`#/studio/POST-14` → `#/POST-14`).
 | `#/criar[/<modelo>]`, `#/modelos` | O criador |
 | `#/banco`, `#/banco/avaliar` | O banco de imagens: a galeria e a avaliação |
 | `#/POST-14`, `#/POST-14/arte` | Uma publicação, e a arte dela no criador |
-| `#/publicados`, `#/analytics`, `#/feed` | O desempenho no Instagram |
+| `#/publicados`, `#/analytics`, `#/interacoes`, `#/feed` | O desempenho no Instagram |
 | `#/config[/<aba>]` | Acesso e aprovação, contas, integrações, recursos |
 | `#/versoes` | As notas de versão |
 
@@ -77,6 +77,7 @@ SQL Editor do Supabase (cada uma é segura para rodar de novo):
 | 1.4.0 | `db/studio-1.4.0_revisao.sql` | As versões navegáveis e o comentário no ponto |
 | 1.5.0 | `db/studio-1.5.0_editar_fora.sql` | O Figma (o link do frame, o token no Vault) |
 | 1.6.0 | `db/studio-1.6.0_kit_video.sql` | O kit para montar vídeos |
+| 1.9.0 | `db/studio-1.9.0_interacoes.sql` | Quando as pessoas interagem: o mês, a semana hora a hora, as primeiras 12 horas e os pesos |
 
 A Edge Function `studio-instagram` (`supabase/functions/studio-instagram/`)
 acompanha a 1.1.0, a 1.2.0 e a 1.5.0: publique de novo depois de aplicar as

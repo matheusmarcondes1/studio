@@ -26,9 +26,13 @@ const POSTS = [
   ['m4', 'FEED', 'CAROUSEL_ALBUM', 16, 'TC ou ressonância?', null, 1890, 170, 95, 30],
   ['m3', 'REELS', 'VIDEO', 23, 'Um dia no LABBIO', null, 2400, 140, 12, 28],
   ['m2', 'FEED', 'IMAGE', 31, 'Feliz aniversário, Carla!', null, 640, 110, 2, 1]];
+/* a hora em que cada um saiu, em Brasília; o story, há pouco */
+const SAIU = [null, [11, 0], [18, 30], [19, 0], [12, 15], [20, 0], [18, 0], [9, 30]];
+const saiu = (d, k) => { if (!SAIU[k]) return new Date(Date.now() - d * 86400e3 - 3 * 3600e3).toISOString();
+  const x = new Date(Date.now() - 3 * 3600e3); return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate() - d, SAIU[k][0] + 3, SAIU[k][1])).toISOString(); };
 const CORES = ['#00594F', '#0B4F48', '#3E1F5C', '#00352F', '#4A2B0F', '#0F3B52', '#1F4D2E', '#5C1F3A'];
 D.studio_ig_midias = POSTS.map(([id, produto, tipo, d, legenda, pub], k) => ({ media_id: id, produto, tipo, link: 'https://www.instagram.com/p/' + id.toUpperCase() + '/',
-  legenda, publicado_em: new Date(Date.now() - d * 86400e3 - 3 * 3600e3).toISOString(), miniatura: thumb(CORES[k], id.toUpperCase()), publicacao_id: pub,
+  legenda, publicado_em: saiu(d, k), miniatura: thumb(CORES[k], id.toUpperCase()), publicacao_id: pub,
   vinculo: pub ? 'studio' : null }));
 D.studio_ig_midia_metricas = POSTS.map(([id, , , , , , alcance, interacoes, salvos, compartilhamentos]) => ({ media_id: id, coletado_em: dia(0, 9), alcance, interacoes, salvos, compartilhamentos, visualizacoes: alcance * 2 }));
 D.studio_ig_publico = [{ recorte: 'idade', dados: { '18-24': 320, '25-34': 410, '35-44': 190, '45-54': 80, '55-64': 30 } },

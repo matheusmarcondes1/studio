@@ -8,6 +8,7 @@ import { jpegDePublicacao } from '../instagram/jpeg';
 registrarTela('', { secao: '', desenha: async () => (await import('./inicio')).telaInicio() });
 registrarTela('publicados', { secao: 'publicados', desenha: async () => (await import('./publicados')).telaPublicados() });
 registrarTela('analytics', { secao: 'analytics', desenha: async () => (await import('./analytics')).telaAnalytics() });
+registrarTela('interacoes', { secao: 'interacoes', desenha: async () => (await import('./interacoes')).telaInteracoes() });
 registrarTela('feed', { secao: 'feed', desenha: async () => (await import('./feed')).telaFeed() });
 /* o banco de imagens (1.3.0): a galeria é nova; a avaliação, a de sempre (legado) */
 registrarTela('banco', { secao: 'banco', desenha: async (rt) => rt.sub === 'avaliar' ? legado('banco').desenha(rt) : (await import('./banco')).telaBanco() });

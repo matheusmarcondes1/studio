@@ -14,7 +14,8 @@ import { $, esc, ic, fmtD, primeiroNome, toast } from '../nucleo/soma.js';
 import { REDES, STATUS, rotuloStatus } from '../nucleo/vocabulario';
 import { state, sb } from '../nucleo/estado';
 import { podeAprovarStudio, souAdmin, contarNoMenu } from '../nucleo/casca';
-import { lerPainel, chamar, ErroStudio, type Painel, type Totais } from '../instagram/api';
+import { lerPainel, lerArrancada, chamar, ErroStudio, type Painel, type Totais, type ArrancadaLida } from '../instagram/api';
+import { mediaPorMinuto, mediaAte, fmtRitmo } from '../instagram/interacoes';
 import { colunas, linha, regua, fmt, fmtPct, type Ponto } from '../graficos/graficos';
 
 const CHAVE_PERIODO = 'studio.periodo';
@@ -32,13 +33,15 @@ export async function telaInicio(): Promise<void> {
     guiaHtml: '<span id="ig-lead">Carregando…</span>',
     acoes: podeAprovarStudio() ? [`<button class="btn ghost" id="ig-atualizar" onclick="igAtualizar()">${UI.ic('atualizar')} Atualizar agora</button>`] : [] })
     + `<div id="ig-painel" class="ig-painel" aria-busy="true">${UI.esqueleto(5)}</div>`;
-  const [painel, pubs] = await Promise.all([
+  const [painel, arranque, pubs] = await Promise.all([
     lerPainel(dias).catch((e: ErroStudio) => e),
+    /* sem a migração da 1.9.0, o último post fica sem as curtidas por minuto */
+    lerArrancada(90).catch(() => null),
     Promise.resolve(sb.from('studio_publicacoes').select('*')  /* '*': as colunas da 1.2.0 (publicar_auto…) entram sem quebrar quem ainda não migrou */
       .neq('status', 'arquivada').order('data_publicacao', { ascending: true })).then(r => (r.data || []) as Pub[], () => [] as Pub[])
   ]);
   const aprov = await Promise.resolve(sb.from('studio_aprovacoes').select('publicacao_id,versao,registro,decisao')).then(r => r.data || [], () => []);
-  desenhar(painel, pubs, aprov as { publicacao_id: string; versao: number; registro: number; decisao: string }[]);
+  desenhar(painel, arranque, pubs, aprov as { publicacao_id: string; versao: number; registro: number; decisao: string }[]);
 }
 
 function delta(atual?: number | null, antes?: number | null, rotulo = ''): string {
@@ -48,7 +51,7 @@ function delta(atual?: number | null, antes?: number | null, rotulo = ''): strin
     <span class="ig-ante">${esc(rotulo)}</span></span>`;
 }
 
-function desenhar(p: Painel | ErroStudio, pubs: Pub[], aprov: { publicacao_id: string; versao: number; registro: number; decisao: string }[]): void {
+function desenhar(p: Painel | ErroStudio, arranque: ArrancadaLida | null, pubs: Pub[], aprov: { publicacao_id: string; versao: number; registro: number; decisao: string }[]): void {
   const el = $('#ig-painel'); if (!el) return;
   const eu = state.perfil?.registro;
   const agora = Date.now();
@@ -70,7 +73,7 @@ function desenhar(p: Painel | ErroStudio, pubs: Pub[], aprov: { publicacao_id: s
     numeros = `<section class="card ig-conectar">${ic('instagram')}<div><h2>Instagram</h2>
       <p>Nenhuma conta conectada.</p></div>${souAdmin() ? '<a class="btn solid" href="#/config/integracoes">Conectar a conta</a>' : UI.info('Quem conecta é o admin, em Configurações, Integrações.', 'Quem conecta')}</section>`;
   } else {
-    numeros = tiles(p);
+    numeros = tiles(p, arranque);
   }
   const i = !(p instanceof ErroStudio) ? p.integracao : null;
   el.removeAttribute('aria-busy');
@@ -127,7 +130,13 @@ function semanaEmTracos(semana: Pub[]): string {
 function contra(atual?: number | null, antes?: number | null, rotulo = ''): string {
   return antes ? regua(atual, Math.max(atual || 0, antes) * 1.15, { meta: antes, rotulo: `${rotulo}: ${fmt(atual)}, antes ${fmt(antes)}`, altura: 16 }) : '';
 }
-function tiles(p: Painel): string {
+/* as curtidas por minuto do último post contra a média dos outros; em curso, contra a média no mesmo tempo no ar */
+function ritmoDo(a: ArrancadaLida | null, id?: string): string {
+  const x = a?.posts.find(q => q.media_id === id); if (!a || !x) return '';
+  const outros = a.posts.filter(q => q !== x), m = x.completo ? mediaPorMinuto(outros) : mediaAte(outros, x.minutos);
+  return `<div class="ig-taxa"><p class="ig-num"><b>${esc(fmtRitmo(x.por_minuto))}</b><span class="ig-sub">curtidas por minuto ${x.completo ? 'nas 12 primeiras horas' : 'até agora'}${m != null ? `, a média ${x.completo ? '' : 'nesse tempo '}é ${esc(fmtRitmo(m))}` : ''}</span></p>${regua(x.por_minuto, Math.max(x.por_minuto, m || 0) * 1.15 || 1, { meta: m, rotulo: `Curtidas por minuto: ${fmtRitmo(x.por_minuto)}` })}</div>`;
+}
+function tiles(p: Painel, arranque: ArrancadaLida | null): string {
   const t: Totais = p.totais || {}, a: Totais | null = p.anterior, n = p.periodo.dias;
   const serie = p.serie || [], u = p.ultimo_post;
   const novos: Ponto[] = serie.map(s => ({ rotulo: diaCurto(s.dia), valor: s.novos, dica: `${fmt(s.novos)} novos seguidores` }));
@@ -161,6 +170,7 @@ function tiles(p: Painel): string {
           <div><p class="ig-leg">${esc((u.titulo_studio || u.legenda || 'Sem legenda').slice(0, 90))}</p>
             <p class="ig-sub">${u.codigo ? `<a class="cab-cod" href="#/${esc(u.codigo)}">${esc(u.codigo)}</a> ` : ''}${esc(u.publicado_em ? fmtD(u.publicado_em) : '')}</p></div></div>
         ${txU != null ? `<div class="ig-taxa"><p class="ig-num"><b>${esc(fmtPct(txU))}</b><span class="ig-sub">de engajamento${tx != null ? `, a conta tem ${esc(fmtPct(tx))}` : ''}</span></p>${regua(txU, Math.max(teto, Math.ceil(txU / 5) * 5), { meta: tx, rotulo: `Engajamento do post: ${fmtPct(txU)}` })}</div>` : ''}
+        ${ritmoDo(arranque, u.media_id)}
         <dl class="ig-mini"><div><dt>Alcance</dt><dd>${esc(fmt(u.alcance))}</dd></div><div><dt>Interações</dt><dd>${esc(fmt(u.interacoes))}</dd></div>
           <div><dt>Salvos</dt><dd>${esc(fmt(u.salvos))}</dd></div><div><dt>Compartilhamentos</dt><dd>${esc(fmt(u.compartilhamentos))}</dd></div></dl>
         ${u.link ? `<a class="btn ghost mini" href="${esc(u.link)}" target="_blank" rel="noopener">${ic('externo')} Abrir no Instagram</a>` : ''}`

@@ -11,9 +11,11 @@ export const NOTAS: Nota[] = [
     'Menu, busca, conta, janelas e avisos iguais aos do SOMA, em tema claro e escuro.',
     'Início: o caminho das peças da ideia à conta, com um traço por peça. O que venceu e o que espera a sua aprovação aparecem em outra cor.',
     'Início, Analytics, Publicados e Prévia do feed: cada número com o gráfico ao lado e a tabela em <b>Ver os números</b>.',
+    '<b>Interações</b>, em Desempenho: o mês num calendário, com o raio de cada dia na medida das curtidas, comentários, salvamentos e compartilhamentos, cada tipo com o seu peso; a semana hora a hora, com a hora em que cada post saiu; e as curtidas por minuto nas primeiras 12 horas de cada post.',
     'Quadro: quantas peças vencem, esperam e estão sem data, e um traço por cartão na cor do pilar.',
     'Zoom com os dedos liberado no celular, texto de 12 px para cima e o nome da tela na aba do navegador.',
-    'As peças do criador saem iguais às da 1.6.0. Nada muda no banco.'
+    'As peças do criador saem iguais às da 1.6.0.',
+    'A tela Interações precisa da migração <code>db/studio-1.9.0_interacoes.sql</code>.'
   ] },
   { versao: '1.6.0', data: 'dezembro de 2026', titulo: 'O kit para montar vídeos', itens: [
     'Nas publicações de Reels e de vídeo, o painel <b>O kit para montar o vídeo</b>: o roteiro (um take por linha, “título — fala”), as barras de nome, os vídeos e a trilha escolhidos no banco, a orientação e o tema.',
