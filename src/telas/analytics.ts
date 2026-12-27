@@ -1,6 +1,7 @@
 /* ============================================================
    ANALYTICS (#/analytics) · o que funciona
-   Primeiro a resposta: o melhor pilar, formato, dia e horário, cada um
+   Primeiro as metas: os nove indicadores do período contra o próprio
+   histórico. Depois a resposta: o melhor pilar, formato, dia e horário, cada um
    contra a média dos posts do período. Depois, de onde ela vem.
    Pelo que só o Studio sabe de cada post (o pilar e o formato) e pelo
    relógio (o dia da semana e o horário, em Brasília). As médias são
@@ -12,10 +13,12 @@
 import { $, esc, ic, fmtD } from '../nucleo/soma.js';
 import { PILARES, FORMATOS } from '../nucleo/vocabulario';
 import { formatoDoGrupo } from '../instagram/formatos';
-import { lerAnalytics, ErroStudio, type Analytics, type Grupo } from '../instagram/api';
+import { lerAnalytics, lerTendencias, lerCronograma, ErroStudio, type Analytics, type Grupo } from '../instagram/api';
+import { daConta, doCronograma, avaliar, type Indicador } from '../instagram/metas';
+import { rosto, linhaDeMeta, type Contexto } from './satisfacao';
 import { barras, colunas, relogio, regua, fmt, fmtPct, type Ponto } from '../graficos/graficos';
 
-const anM = { dias: 90, medida: 'interacoes_medias' as keyof Grupo, dados: null as Analytics | null };
+const anM = { dias: 90, medida: 'interacoes_medias' as keyof Grupo, dados: null as Analytics | null, metas: null as { l: Indicador[]; ctx: Contexto } | null };
 const MEDIDAS: [keyof Grupo, string, string][] = [['interacoes_medias', 'Interações', 'interações em média'], ['alcance_medio', 'Alcance', 'de alcance em média'],
   ['salvos_medios', 'Salvos', 'salvos em média'], ['compartilhamentos_medios', 'Compartilhamentos', 'compartilhamentos em média'], ['engajamento', 'Taxa de engajamento', 'de engajamento']];
 const DIAS = ['', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
@@ -27,7 +30,11 @@ export async function telaAnalytics(): Promise<void> {
     acoes: [`<button class="btn ghost" onclick="anCsv()">${UI.ic('baixar')} Baixar CSV</button>`] })
     + `<div id="an-filtros"></div><div id="an-corpo">${UI.esqueleto(6)}</div>`;
   filtros();
-  try { anM.dados = await lerAnalytics(anM.dias); }
+  const n = anM.dias; anM.metas = null;
+  /* sem a migração 1.10.0, a tela é a de antes */
+  const metas = Promise.all([lerTendencias('dias', n), lerCronograma(n)]).then(([t, crono]) => { const c = daConta(t), { posts, aderencia } = doCronograma(crono);
+    return { l: [c.saldo, c.alcance, c.engajamento, c.visualizacoes, c.interacoes, c.engajadas, c.ritmo, posts, aderencia], ctx: { crono } }; }, () => null);
+  try { const [d, m] = await Promise.all([lerAnalytics(n), metas]); if (n !== anM.dias) return; anM.dados = d; anM.metas = m; }
   catch (e){ $('#an-corpo').innerHTML = UI.nota((e as ErroStudio).status === 'sem_migracao' ? 'atencao' : 'erro', `<p>${esc((e as Error).message)}</p>`); return; }
   filtros(); desenhar();
 }
@@ -62,10 +69,21 @@ function resposta(pergunta: string, gs: Grupo[], nome: (k: string) => string): s
     <small><b>${esc(escrito(v))}</b> ${so ? 'sem outro para comparar' : dif > 0 ? `${dif}% acima da média` : dif < 0 ? `${-dif}% abaixo da média` : 'na média'}, ${nPosts(g.posts)}</small></div>`;
 }
 
+/* os nove indicadores do período, cada um contra o próprio histórico */
+function metasDoPeriodo(): string {
+  const m = anM.metas; if (!m) return '';
+  /* sem conta conectada, sete não têm número nenhum: ficam as que têm, e o cabeçalho conta as outras */
+  const l = m.l.filter(i => i.atual || i.antes.length), fora = m.l.length - l.length; if (!l.length) return '';
+  const s = l.map(i => avaliar(i).situacao), boas = s.filter(x => x === 'bom').length, com = s.filter(x => x !== 'sem').length;
+  return `<section class="card an-metas"><header class="ig-cab"><h2>Metas${UI.info(`A meta de cada indicador é a mediana dos períodos de ${anM.dias} dias anteriores a este. A linha em cada série é a meta.`, 'Sobre as metas')}</h2>
+      <span class="ig-sub">${com ? `<b>${boas} de ${com}</b> na meta` : 'sem histórico para comparar'}${com && com < s.length ? `, ${s.length - com} sem histórico` : ''}${fora ? `, ${fora} sem leitura do Instagram` : ''}</span></header>
+    <ul>${l.map(i => linhaDeMeta('an-' + i.medida, i, m.ctx)).join('')}</ul></section>`;
+}
+
 function desenhar(): void {
   const d = anM.dados; if (!d) return;
   const el = $('#an-corpo');
-  if (!d.posts){ el.innerHTML = UI.vazio({ titulo: `Nenhum post com métricas nos últimos ${anM.dias} dias.` }); return; }
+  if (!d.posts){ el.innerHTML = metasDoPeriodo() + UI.vazio({ titulo: `Nenhum post com métricas nos últimos ${anM.dias} dias.` }); return; }
   const m = MEDIDAS.find(x => x[0] === anM.medida)!;
   const unidade = anM.medida === 'engajamento' ? '%' : '';
   const ordemDia = [1, 2, 3, 4, 5, 6, 7].map(n => d.por_dia.find(g => Number(g.rotulo) === n) || { rotulo: String(n), posts: 0 } as Grupo);
@@ -77,7 +95,7 @@ function desenhar(): void {
   const corPilar = (g: Grupo): Partial<Ponto> => ({ cor: PILARES[g.rotulo]?.[2], nota: nPosts(g.posts) }), nota = (g: Grupo): Partial<Ponto> => ({ nota: nPosts(g.posts) });
   const mxPost = Math.max(1, ...d.melhores.map(p => p.interacoes || 0));
   const pessoas = (l: [string, number][]) => l.map(([k, v]) => ({ rotulo: k, valor: v, dica: fmt(v) + ' seguidores' }));
-  el.innerHTML = `
+  el.innerHTML = `${metasDoPeriodo()}
     <section class="card an-respostas" aria-label="O que mais rende">${resposta('Pilar', d.por_pilar, nomePilar)}${resposta('Formato', d.por_formato, nomeFormato)}${resposta('Dia', ordemDia, k => DIAS[Number(k)])}${resposta('Horário', d.por_hora, hora)}</section>
     <div class="an-grade">
       <section class="card"><h2>Por pilar</h2><p class="an-sub">${esc(m[1])}${unidade ? '' : ' em média'}</p>
@@ -89,7 +107,7 @@ function desenhar(): void {
       <section class="card maior"><h2>Horário</h2><p class="an-sub">Hora em que o post saiu, em Brasília</p>
         <div class="an-hora">${relogio(pontos(horas, hora), { titulo: 'Horário', unidade, tabela: false, meio: melhorDe(d.por_hora) ? 'melhor hora' : '' })}
           <ol>${topHoras.map((g, i) => `<li><b>${esc(hora(g.rotulo))}</b><small>${esc(nPosts(g.posts))}</small><span>${esc(escrito(valor(g)))}</span>${regua(valor(g), valor(topHoras[0]) || 1, { tom: i ? 'gr-fraco' : 'gr-forte', altura: 12 })}</li>`).join('')}</ol></div></section>
-      <section class="card toda"><h2>Seguidores novos</h2><p class="an-sub">Por dia</p>
+      <section class="card toda"><h2>Seguidores novos${rosto('an-novos', anM.metas?.l[0], anM.metas?.ctx)}</h2><p class="an-sub">Por dia</p>
         ${colunas(d.seguidores.map(s => ({ rotulo: s.dia.slice(8, 10) + '/' + s.dia.slice(5, 7), valor: s.novos, dica: fmt(s.novos) + ' novos seguidores' })), { titulo: 'Seguidores novos por dia', altura: 130, rotulosX: 'alguns', vazio: 'A série começa na primeira coleta.' })}</section>
       <section class="card toda"><h2>Público</h2><p class="an-sub">Seguidores da conta</p>
         ${idade.length || cidades.length ? `<div class="an-publico">${idade.length ? `<div><h3>Idade</h3>${colunas(pessoas(idade), { titulo: 'Seguidores por idade', altura: 180, rotulosX: 'todos' })}</div>` : ''}

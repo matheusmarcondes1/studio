@@ -5,26 +5,32 @@
       um traço por peça e o fio correndo onde há o que passar.
    2. Como vai a conta no período (7, 14 ou 30 dias, terminando ontem):
       seguidores, alcance (o total da Meta, não a soma dos dias),
-      engajamento e o último post, contra o período anterior.
-   3. O que vem: os próximos 7 dias, um traço por hora, e o que espera
-      a sua aprovação.
+      engajamento e o último post, contra o período anterior e contra a
+      meta de cada um (o rosto ao lado do número).
+   3. O que vem: os próximos 7 dias, um traço por hora, o que saiu na
+      data nos últimos 30 dias e o que espera a sua aprovação.
    Sem a conta conectada, o painel diz como conectar.
    ============================================================ */
 import { $, esc, ic, fmtD, primeiroNome, toast } from '../nucleo/soma.js';
 import { REDES, STATUS, rotuloStatus } from '../nucleo/vocabulario';
 import { state, sb } from '../nucleo/estado';
 import { podeAprovarStudio, souAdmin, contarNoMenu } from '../nucleo/casca';
-import { lerPainel, lerArrancada, chamar, ErroStudio, type Painel, type Totais, type ArrancadaLida } from '../instagram/api';
+import { lerPainel, lerArrancada, lerTendencias, lerCronograma, lerNaIdade, chamar, ErroStudio, type Painel, type Totais, type ArrancadaLida, type Cronograma } from '../instagram/api';
 import { mediaPorMinuto, mediaAte, fmtRitmo } from '../instagram/interacoes';
 import { formatoDe, marcaComNome } from '../instagram/formatos';
+import { daConta, doCronograma, doUltimoPost, doRitmo, escrever, avaliar, arredondar, type DaConta, type DoPost, type Indicador } from '../instagram/metas';
+import { rosto, marcaDaMeta, type Contexto } from './satisfacao';
 import { colunas, linha, regua, fmt, fmtPct, type Ponto } from '../graficos/graficos';
 
-const CHAVE_PERIODO = 'studio.periodo';
+const CHAVE_PERIODO = 'studio.periodo', CRONO = 30;   /* o cronograma é medido em 30 dias, seja qual for o período da conta */
 const periodo = (): number => { try { const v = Number(localStorage.getItem(CHAVE_PERIODO)); return [7, 14, 30].includes(v) ? v : 7; } catch { return 7; } };
 const diaCurto = (iso: string) => { const [, m, d] = iso.split('-'); return `${d}/${m}`; };
 
 interface Pub { id: string; codigo: string; titulo: string; status: string; data_publicacao: string | null; redes: string[] | null;
   responsavel: number | null; enviado_por: number | null; versao: number; publicar_auto?: boolean | null; publicacao_estado?: string | null; publicacao_erro?: string | null }
+
+/* cada número contra o próprio histórico; nulo sem a migração 1.10.0, e a tela fica sem os rostos */
+interface Metas { conta: Record<DaConta, Indicador> | null; post: Partial<Record<DoPost, Indicador>>; de?: string; crono: Cronograma | null; ctx: Contexto }
 
 export async function telaInicio(): Promise<void> {
   const dias = periodo();
@@ -34,15 +40,17 @@ export async function telaInicio(): Promise<void> {
     guiaHtml: '<span id="ig-lead">Carregando…</span>',
     acoes: podeAprovarStudio() ? [`<button class="btn ghost" id="ig-atualizar" onclick="igAtualizar()">${UI.ic('atualizar')} Atualizar agora</button>`] : [] })
     + `<div id="ig-painel" class="ig-painel" aria-busy="true">${UI.esqueleto(5)}</div>`;
-  const [painel, arranque, pubs] = await Promise.all([
+  const [painel, arranque, tend, crono, idade, pubs] = await Promise.all([
     lerPainel(dias).catch((e: ErroStudio) => e),
     /* sem a migração da 1.9.0, o último post fica sem as curtidas por minuto */
-    lerArrancada(90).catch(() => null),
+    lerArrancada(365).catch(() => null),
+    lerTendencias('dias', dias).catch(() => null), lerCronograma(CRONO).catch(() => null), lerNaIdade().catch(() => null),
     Promise.resolve(sb.from('studio_publicacoes').select('*')  /* '*': as colunas da 1.2.0 (publicar_auto…) entram sem quebrar quem ainda não migrou */
       .neq('status', 'arquivada').order('data_publicacao', { ascending: true })).then(r => (r.data || []) as Pub[], () => [] as Pub[])
   ]);
   const aprov = await Promise.resolve(sb.from('studio_aprovacoes').select('publicacao_id,versao,registro,decisao')).then(r => r.data || [], () => []);
-  desenhar(painel, arranque, pubs, aprov as { publicacao_id: string; versao: number; registro: number; decisao: string }[]);
+  const m: Metas = { conta: tend ? daConta(tend) : null, post: idade ? doUltimoPost(idade) : {}, de: idade?.post?.media_id, crono, ctx: { crono: crono?.dias === dias ? crono : null, arranque } };
+  desenhar(painel, arranque, m, pubs, aprov as { publicacao_id: string; versao: number; registro: number; decisao: string }[]);
 }
 
 function delta(atual?: number | null, antes?: number | null, rotulo = ''): string {
@@ -52,7 +60,7 @@ function delta(atual?: number | null, antes?: number | null, rotulo = ''): strin
     <span class="ig-ante">${esc(rotulo)}</span></span>`;
 }
 
-function desenhar(p: Painel | ErroStudio, arranque: ArrancadaLida | null, pubs: Pub[], aprov: { publicacao_id: string; versao: number; registro: number; decisao: string }[]): void {
+function desenhar(p: Painel | ErroStudio, arranque: ArrancadaLida | null, m: Metas, pubs: Pub[], aprov: { publicacao_id: string; versao: number; registro: number; decisao: string }[]): void {
   const el = $('#ig-painel'); if (!el) return;
   const eu = state.perfil?.registro;
   const agora = Date.now();
@@ -74,13 +82,13 @@ function desenhar(p: Painel | ErroStudio, arranque: ArrancadaLida | null, pubs: 
     numeros = `<section class="card ig-conectar">${ic('instagram')}<div><h2>Instagram</h2>
       <p>Nenhuma conta conectada.</p></div>${souAdmin() ? '<a class="btn solid" href="#/config/integracoes">Conectar a conta</a>' : UI.info('Quem conecta é o admin, em Configurações, Integrações.', 'Quem conecta')}</section>`;
   } else {
-    numeros = tiles(p, arranque);
+    numeros = tiles(p, arranque, m);
   }
   const i = !(p instanceof ErroStudio) ? p.integracao : null;
   el.removeAttribute('aria-busy');
   el.innerHTML = fluxo(pubs, i, esperando.length, falhas.length) + numeros + `<div class="ig-2col${esperando.length || falhas.length || avisos(i) ? '' : ' so'}">
     <section class="card ig-proximos"><header class="ig-cab"><h2>Próximos 7 dias</h2><a class="btn ghost mini" href="#/calendario">${ic('cal')} Calendário</a></header>
-      ${semanaEmTracos(semana)}
+      ${semanaEmTracos(semana)}${cumprido(m)}
       ${proximos.length > semana.length ? `<h3 class="ig-rot">Depois</h3><ul class="ig-lista">${proximos.slice(semana.length).map(x => itemPub(x)).join('')}</ul>` : ''}</section>
     ${esperando.length || falhas.length || avisos(i) ? `<section class="card ig-voce"><header class="ig-cab"><h2>Para você</h2></header>
       ${esperando.length ? `<h3 class="ig-rot">Esperando a sua aprovação</h3><ul class="ig-lista">${esperando.slice(0, 5).map(x => itemPub(x)).join('')}</ul>` : ''}
@@ -126,43 +134,53 @@ function semanaEmTracos(semana: Pub[]): string {
       ${l.length ? `<ul>${l.map(x => itemPub(x, true)).join('')}</ul>` : '<span class="sr">nada marcado</span>'}</li>`; }).join('')}</ol>`;
 }
 
+/* ---- o cronograma até aqui: o que saiu na data e quanto se publica ---- */
+function cumprido(m: Metas): string {
+  if (!m.crono) return ''; const { posts, aderencia } = doCronograma(m.crono), ctx = { crono: m.crono, arranque: m.ctx.arranque }, a = aderencia.atual;
+  const um = (id: string, i: Indicador, nota: string) => { const v = avaliar(i); return `<div><dt>${esc(i.nome)}</dt><dd><b>${esc(escrever(v.valor, i.un))}</b>${rosto(id, i, ctx)}</dd><dd class="ig-sub">${esc(nota)}</dd></div>`; };
+  const meta = (i: Indicador) => { const b = avaliar(i).base; return b ? `meta ${escrever(b.valor, i.un)}` : 'sem histórico'; };
+  return `<h3 class="ig-rot">Últimos ${CRONO} dias</h3><dl class="ig-cumprido">${um('crono-aderencia', aderencia, a ? `${fmt(a.parte)} de ${fmt(a.todo)} na data, ${meta(aderencia)}` : 'nada marcado')}${um('crono-posts', posts, posts.atual ? `${fmt(posts.atual.parte)} ${posts.atual.parte === 1 ? 'post' : 'posts'}, ${meta(posts)}` : 'nenhum post')}</dl>`;
+}
+
 /* ---- 2. a conta ---- */
-/* o número contra o período anterior: a mesma escala, com o anterior num traço alto */
-function contra(atual?: number | null, antes?: number | null, rotulo = ''): string {
-  return antes ? regua(atual, Math.max(atual || 0, antes) * 1.15, { meta: antes, rotulo: `${rotulo}: ${fmt(atual)}, antes ${fmt(antes)}`, altura: 16 }) : '';
+/* o número contra a meta: a mesma escala, com ela num traço alto. Sem meta, contra o período anterior */
+function contra(atual?: number | null, antes?: number | null, rotulo = '', meta: number | null = null): string {
+  const r = meta || antes; return r ? regua(atual, Math.max(atual || 0, r) * 1.15, { meta: r, rotulo: `${rotulo}: ${fmt(atual)}, ${meta ? 'a meta é' : 'antes'} ${fmt(r)}`, altura: 16 }) : '';
 }
-/* as curtidas por minuto do último post contra a média dos outros; em curso, contra a média no mesmo tempo no ar */
-function ritmoDo(a: ArrancadaLida | null, id?: string): string {
+/* as curtidas por minuto do último post contra a meta ou, sem ela, a média dos outros; em curso, no mesmo tempo no ar */
+function ritmoDo(a: ArrancadaLida | null, id: string | undefined, metas: Metas): string {
   const x = a?.posts.find(q => q.media_id === id); if (!a || !x) return '';
-  const outros = a.posts.filter(q => q !== x), m = x.completo ? mediaPorMinuto(outros) : mediaAte(outros, x.minutos);
-  return `<div class="ig-taxa"><p class="ig-num"><b>${esc(fmtRitmo(x.por_minuto))}</b><span class="ig-sub">curtidas por minuto ${x.completo ? 'nas 12 primeiras horas' : 'até agora'}${m != null ? `, a média ${x.completo ? '' : 'nesse tempo '}é ${esc(fmtRitmo(m))}` : ''}</span></p>${regua(x.por_minuto, Math.max(x.por_minuto, m || 0) * 1.15 || 1, { meta: m, rotulo: `Curtidas por minuto: ${fmtRitmo(x.por_minuto)}` })}</div>`;
+  const i = metas.crono ? doRitmo(a.posts, x.media_id) : null, meta = avaliar(i).base?.valor;
+  const outros = a.posts.filter(q => q !== x), v = arredondar(x.por_minuto, 'ritmo'), m = meta != null ? arredondar(meta, 'ritmo') : (x.completo ? mediaPorMinuto(outros) : mediaAte(outros, x.minutos));
+  return `<div class="ig-taxa"><p class="ig-num"><b>${esc(fmtRitmo(x.por_minuto))}</b><span class="ig-sub">curtidas por minuto ${x.completo ? 'em 12 horas' : 'até agora'}${m != null ? `, ${meta != null ? 'meta' : 'média'} ${esc(fmtRitmo(m))}${x.completo ? '' : ' nesse tempo'}` : ''}</span>${rosto('post-ritmo', i, metas.ctx)}</p>${regua(v, Math.max(v, m || 0) * 1.15 || 1, { meta: m, rotulo: `Curtidas por minuto: ${fmtRitmo(x.por_minuto)}` })}</div>`;
 }
-function tiles(p: Painel, arranque: ArrancadaLida | null): string {
+function tiles(p: Painel, arranque: ArrancadaLida | null, m: Metas): string {
   const t: Totais = p.totais || {}, a: Totais | null = p.anterior, n = p.periodo.dias;
   const serie = p.serie || [], u = p.ultimo_post;
   const novos: Ponto[] = serie.map(s => ({ rotulo: diaCurto(s.dia), valor: s.novos, dica: `${fmt(s.novos)} novos seguidores` }));
   const alcance: Ponto[] = serie.map(s => ({ rotulo: diaCurto(s.dia), valor: s.alcance, dica: `${fmt(s.alcance)} de alcance` }));
   const taxa = (x?: { interacoes?: number | null; alcance?: number | null } | null) => x?.alcance && x.interacoes != null ? x.interacoes / x.alcance * 100 : null;
-  const tx = taxa(t), txA = taxa(a), txU = taxa(u), teto = Math.max(10, Math.ceil(Math.max(tx || 0, txA || 0) * 1.25 / 5) * 5);
+  const r = (k: DaConta) => rosto('conta-' + k, m.conta?.[k], m.ctx), doPost = m.de && m.de === u?.media_id ? m.post : {}, rp = (k: DoPost) => rosto('post-' + k, doPost[k], m.ctx);
+  const tx = taxa(t), txU = taxa(u), mE = marcaDaMeta(m.conta?.engajamento), txA = mE ?? taxa(a), nomeA = mE != null ? 'meta' : 'antes', mU = marcaDaMeta(doPost.engajamento), teto = Math.max(10, Math.ceil(Math.max(tx || 0, txA || 0) * 1.25 / 5) * 5);
   return `<section class="ig-conta" aria-labelledby="ig-conta-t"><header class="ig-cab"><h2 id="ig-conta-t">${esc(p.integracao?.usuario ? '@' + p.integracao.usuario : 'A conta')}</h2>
       <span class="ig-periodo">${esc(diaCurto(p.periodo.de))} a ${esc(diaCurto(p.periodo.ate))}</span>
       <div class="seg ig-seg" role="radiogroup" aria-label="Período">${[7, 14, 30].map(d => `<button type="button" role="radio" aria-checked="${d === n}" class="${d === n ? 'on' : ''}" onclick="igPeriodo(${d})">${d} dias</button>`).join('')}</div></header>
   <div class="ig-tiles">
-    <section class="card ig-tile ig-destaque" aria-label="Seguidores"><h3>Seguidores</h3>
+    <section class="card ig-tile ig-destaque" aria-label="Seguidores"><h3>Seguidores${r('saldo')}</h3>
       <p class="ig-num"><b class="ig-valor">${esc(fmt(p.seguidores.atual))}</b><span class="ig-sub">${p.seguidores.novos != null ? `<b>+${esc(fmt(p.seguidores.novos))}</b> novos` : ''}${p.seguidores.deixaram ? `, ${esc(fmt(p.seguidores.deixaram))} saíram` : ''}</span></p>
       ${colunas(novos, { titulo: 'Novos seguidores por dia', altura: 120, rotulosX: 'pontas', unidades: true, vazio: 'A série começa na primeira coleta.' })}
     </section>
-    <section class="card ig-tile ig-larga" aria-label="Alcance"><h3>Alcance</h3>
+    <section class="card ig-tile ig-larga" aria-label="Alcance"><h3>Alcance${r('alcance')}</h3>
       <p class="ig-num"><b class="ig-valor">${esc(fmt(t.alcance, true))}</b><span class="ig-sub">${delta(t.alcance, a?.alcance, `que nos ${n} dias anteriores`)}</span></p>
       ${linha(alcance, { titulo: 'Alcance por dia', altura: 120, rotulosX: n > 14 ? 'alguns' : 'todos', vazio: 'A série começa na primeira coleta.' })}
     </section>
-    <section class="card ig-tile ig-eng" aria-label="Engajamento"><h3>Engajamento${UI.info('Interações sobre contas alcançadas. O traço alto e o nome “antes” são o período anterior.', 'Sobre o engajamento')}</h3>
-      <div class="ig-eng-corpo">${UI.instrumento({ arco: true, valor: tx == null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(tx), un: tx == null ? '' : '%', nota: 'das contas alcançadas',
-          grafico: UI.barrinhas({ forma: 'arco', v: tx || 0, ate: teto, tom: 'gr-forte', marcas: [[0, '0'], ...(txA != null ? [[txA, 'antes', 'tinta']] as [number, string, string][] : []), [teto, teto + '%']], rotulo: `Engajamento: ${fmtPct(tx)}${txA != null ? `, antes ${fmtPct(txA)}` : ''}` }) })}
+    <section class="card ig-tile ig-eng" aria-label="Engajamento"><h3>Engajamento${UI.info(`Interações sobre contas alcançadas. O traço alto é ${mE != null ? 'a meta: a mediana do histórico' : 'o período anterior'}.`, 'Sobre o engajamento')}${r('engajamento')}</h3>
+      <div class="ig-eng-corpo">${UI.instrumento({ arco: true, valor: tx == null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(tx), un: tx == null ? '' : '%', nota: txA != null ? `${nomeA} ${fmtPct(txA)}` : 'das contas alcançadas',
+          grafico: UI.barrinhas({ forma: 'arco', v: tx || 0, ate: teto, tom: 'gr-forte', marcas: [[0, '0'], ...(txA != null ? [[txA, '', 'tinta']] as [number, string, string][] : []), [teto, teto + '%']], rotulo: `Engajamento: ${fmtPct(tx)}${txA != null ? `, ${nomeA} ${fmtPct(txA)}` : ''}` }) })}
         <div class="ig-medidas">
-          <div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.visualizacoes, true))}</b><span class="ig-sub">visualizações ${delta(t.visualizacoes, a?.visualizacoes)}</span></p>${contra(t.visualizacoes, a?.visualizacoes, 'Visualizações')}</div>
-          <div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.interacoes, true))}</b><span class="ig-sub">interações ${delta(t.interacoes, a?.interacoes)}</span></p>${contra(t.interacoes, a?.interacoes, 'Interações')}</div>
-          ${t.contas_engajadas != null ? `<div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.contas_engajadas, true))}</b><span class="ig-sub">contas engajadas</span></p>${contra(t.contas_engajadas, a?.contas_engajadas, 'Contas engajadas')}</div>` : ''}
+          <div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.visualizacoes, true))}</b><span class="ig-sub">visualizações ${delta(t.visualizacoes, a?.visualizacoes)}</span>${r('visualizacoes')}</p>${contra(t.visualizacoes, a?.visualizacoes, 'Visualizações', marcaDaMeta(m.conta?.visualizacoes))}</div>
+          <div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.interacoes, true))}</b><span class="ig-sub">interações ${delta(t.interacoes, a?.interacoes)}</span>${r('interacoes')}</p>${contra(t.interacoes, a?.interacoes, 'Interações', marcaDaMeta(m.conta?.interacoes))}</div>
+          ${t.contas_engajadas != null ? `<div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.contas_engajadas, true))}</b><span class="ig-sub">contas engajadas</span>${r('engajadas')}</p>${contra(t.contas_engajadas, a?.contas_engajadas, 'Contas engajadas', marcaDaMeta(m.conta?.engajadas))}</div>` : ''}
         </div></div>
     </section>
     <section class="card ig-tile ig-ultimo" aria-label="Último post"><h3>Último post</h3>
@@ -170,10 +188,10 @@ function tiles(p: Painel, arranque: ArrancadaLida | null): string {
           ${u.miniatura || u.media_url ? `<img src="${esc(u.miniatura || u.media_url || '')}" alt="" loading="lazy">` : `<span class="ig-ult-vazio">${ic('imagem')}</span>`}
           <div><p class="ig-leg">${esc((u.titulo_studio || u.legenda || 'Sem legenda').slice(0, 90))}</p>
             <p class="ig-sub">${u.codigo ? `<a class="cab-cod" href="#/${esc(u.codigo)}">${esc(u.codigo)}</a> ` : ''}${marcaComNome(formatoDe(u))}${u.publicado_em ? `, ${esc(fmtD(u.publicado_em))}` : ''}</p></div></div>
-        ${txU != null ? `<div class="ig-taxa"><p class="ig-num"><b>${esc(fmtPct(txU))}</b><span class="ig-sub">de engajamento${tx != null ? `, a conta tem ${esc(fmtPct(tx))}` : ''}</span></p>${regua(txU, Math.max(teto, Math.ceil(txU / 5) * 5), { meta: tx, rotulo: `Engajamento do post: ${fmtPct(txU)}` })}</div>` : ''}
-        ${ritmoDo(arranque, u.media_id)}
-        <dl class="ig-mini"><div><dt>Alcance</dt><dd>${esc(fmt(u.alcance))}</dd></div><div><dt>Interações</dt><dd>${esc(fmt(u.interacoes))}</dd></div>
-          <div><dt>Salvos</dt><dd>${esc(fmt(u.salvos))}</dd></div><div><dt>Compartilhamentos</dt><dd>${esc(fmt(u.compartilhamentos))}</dd></div></dl>
+        ${txU != null ? `<div class="ig-taxa"><p class="ig-num"><b>${esc(fmtPct(txU))}</b><span class="ig-sub">de engajamento${mU != null ? `, meta ${esc(fmtPct(mU))}` : tx != null ? `, a conta tem ${esc(fmtPct(tx))}` : ''}</span>${rp('engajamento')}</p>${regua(txU, Math.max(teto, Math.ceil(Math.max(txU, mU || 0) / 5) * 5), { meta: mU ?? tx, rotulo: `Engajamento do post: ${fmtPct(txU)}` })}</div>` : ''}
+        ${ritmoDo(arranque, u.media_id, m)}
+        <dl class="ig-mini"><div><dt>Alcance</dt><dd>${esc(fmt(u.alcance))}${rp('alcance')}</dd></div><div><dt>Interações</dt><dd>${esc(fmt(u.interacoes))}${rp('interacoes')}</dd></div>
+          <div><dt>Salvos</dt><dd>${esc(fmt(u.salvos))}${rp('salvos')}</dd></div><div><dt>Compartilhamentos</dt><dd>${esc(fmt(u.compartilhamentos))}${rp('compartilhamentos')}</dd></div></dl>
         ${u.link ? `<a class="btn ghost mini" href="${esc(u.link)}" target="_blank" rel="noopener">${ic('externo')} Abrir no Instagram</a>` : ''}`
       : '<p class="ig-sub">Nenhum post coletado.</p>'}
     </section>

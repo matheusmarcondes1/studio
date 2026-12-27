@@ -434,6 +434,7 @@ function stCalendario(){
       <button class="btn ghost mini" onclick="studioM.cal={ano:new Date().getFullYear(),mes:new Date().getMonth()};stCalendario()">Hoje</button>
       <span class="cal-nav">${ibtn('back', 'Mês anterior', 'stMes(-1)', 'sm')}${ibtn('chevron', 'Próximo mês', 'stMes(1)', 'sm')}</span>
       <h2 class="cal-tit">${maiuscula(MESES_LONGOS[mes])} de ${ano}</h2>
+      <span class="cal-prazo" id="cal-prazo"></span>
       <span class="cal-dir">${dica('Arraste uma publicação para mudar a data. Na véspera, o responsável recebe um lembrete por e-mail.')}
         <span class="seg" role="group" aria-label="Rede"><button class="${!f.rede ? 'on' : ''}" onclick="studioM.filtro.rede='';stCalendario()">Todas</button>
         ${redesUsadas.map(r => `<button class="${f.rede === r ? 'on' : ''}" onclick="studioM.filtro.rede='${r}';stCalendario()">${esc(STUDIO_REDES[r].l)}</button>`).join('')}</span></span>
@@ -448,6 +449,7 @@ function stCalendario(){
           || '<p class="small muted">Nenhuma.</p>'}
       </aside>
     </div>`;
+  calPrazo();
   const abrir = id => { const p = studioM.pubs.find(x => x.id === id); if (p) location.hash = '#/' + p.codigo; };
   calMesLigar('studio', { item: abrir, soltar: (id, iso) => stMudarData(id, iso) });
   const sd = $('#st-semdata');

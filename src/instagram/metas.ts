@@ -210,7 +210,7 @@ export function maiorIntervalo(l: PostCurto[]): { dias: number; de: string; ate:
 export function falta(i: Indicador, meta: number): string {
   const a = i.atual; if (!a || alcancou(a.valor, meta, i.un)) return '';
   const n = (v: number, um: string, varios: string) => `${f0.format(v)} ${v === 1 ? um : varios}`;
-  if (i.medida === 'aderencia' && a.todo) return `${n(Math.max(1, Math.ceil(meta / 100 * a.todo - (a.parte || 0) - 1e-9)), 'post no prazo', 'posts no prazo')} de ${f0.format(a.todo)}`;
+  if (i.medida === 'aderencia' && a.todo) return `${n(Math.max(1, Math.ceil(meta / 100 * a.todo - (a.parte || 0) - 1e-9)), 'post', 'posts')}`;
   if (i.medida === 'posts') return n(Math.max(1, Math.ceil(meta * (a.todo as number) / 7 - (a.parte || 0) - 1e-9)), 'post', 'posts');
   if (i.medida === 'engajamento' && a.todo) return n(Math.max(1, Math.ceil(meta / 100 * a.todo - (a.parte || 0))), 'interação', 'interações');
   if (i.un === 'ritmo') return `${escrever(arredondar(meta, 'ritmo') - arredondar(a.valor, 'ritmo'), 'ritmo')} por minuto`;
@@ -224,7 +224,7 @@ export function observar(i: Indicador, meta: number | null, x: Extra): Observaca
   const mais = (chave: string, rotulo: string, valor: string, nota: string) => l.push({ chave, rotulo, valor, nota }), ref = a.ate;
   if (meta != null) {
     const f = falta(i, meta), s = sequencia(i, meta);
-    if (f) mais('falta', 'Falta para a meta', f, i.medida === 'engajamento' && i.escala !== 'post' ? 'com o mesmo alcance' : '');
+    if (f) mais('falta', 'Falta para a meta', f, i.medida === 'engajamento' && i.escala !== 'post' ? 'com o mesmo alcance' : i.medida === 'aderencia' ? `a mais no prazo, de ${f0.format(a.todo as number)} ${a.todo === 1 ? 'marcado' : 'marcados'}` : '');
     if (s) mais('sequencia', alcancou(a.valor, meta, i.un) ? 'Seguidos na meta' : 'Seguidos abaixo da meta', contar(s.n, i), `desde ${data(s.desde.de, ref)}`);
   }
   const t = inclinacao(i), p = lugar(i);

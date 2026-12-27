@@ -147,7 +147,7 @@ describe('as observações', () => {
   });
   it('o que falta, na unidade em que se age', () => {
     const c = doCronograma({ status: 'ok', dias: 30, ate: ATE, fonte: 'conta', marcadas: [], janelas: [{ ...datas(0), posts: 4, marcados: 5, no_prazo: 2 }] });
-    expect(falta(c.aderencia, 80)).toBe('2 posts no prazo de 5'); expect(falta(c.aderencia, 50)).toBe('1 post no prazo de 5'); expect(falta(c.posts, 1.5)).toBe('3 posts'); expect(falta(c.posts, .5)).toBe('');
+    expect(falta(c.aderencia, 80)).toBe('2 posts'); expect(falta(c.aderencia, 50)).toBe('1 post'); expect(falta(c.posts, 1.5)).toBe('3 posts'); expect(falta(c.posts, .5)).toBe('');
     expect(falta(daConta(lidas([{ interacoes: 40, alcance: 1000 }])).engajamento, 5)).toBe('10 interações'); expect(falta(de([80]), 100)).toBe('20'); expect(falta(de([0]), 0)).toBe('');
   });
   it('sem amostra, a frase não aparece', () => {

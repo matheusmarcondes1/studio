@@ -97,7 +97,7 @@ export default async function(){
       /* ---- a semana ---- */
       t.igual(await p.locator('.gr-sem .gr-m').count(), 168, 'sete dias de 24 horas');
       t.ok(await p.locator('.gr-saiu:not(.previsto)').count() >= 1, 'com a hora em que cada post saiu');
-      t.igual(await p.locator('.in-fatos dt').allTextContents(), ['Hora mais ativa', 'Faixa mais ativa', 'Dia mais ativo', 'Posts nessa faixa'], 'e a resposta antes do desenho');
+      t.igual(await p.locator('.in-fatos dt').allTextContents(), ['Na semana', 'Hora mais ativa', 'Faixa mais ativa', 'Dia mais ativo', 'Posts nessa faixa'], 'e a resposta antes do desenho');
       await p.click('#in-sem .icon-btn[aria-label="Semana anterior"]'); await p.waitForTimeout(150);
       const ini = (await rpcs(p, 'studio_ig_semana')).map(x => x.p_inicio);
       t.ok(new Date(ini.at(-2)) - new Date(ini.at(-1)) === 7 * 86400e3, 'uma semana para trás');
@@ -110,7 +110,7 @@ export default async function(){
       t.ok(/^\d,\d{2,3}$/.test(media) && (await p.locator('.in-ritmo .ig-num').textContent()).includes('curtidas por minuto'), 'curtidas por minuto, em média: ' + media);
       t.igual(await p.locator('.in-ritmo .gr-m').count(), 12, 'uma coluna por hora depois de sair');
       t.igual(await p.locator('.in-posts li').count(), 6, 'os seis primeiros posts');
-      t.ok((await p.locator('.in-posts li').first().textContent()).match(/em curso, 4\sh.*média em 4\sh/s), 'quem ainda não completou vem primeiro, contra a média no mesmo tempo');
+      t.ok((await p.locator('.in-posts li').first().textContent()).match(/em curso, 4\sh.*meta em 4\sh/s), 'quem ainda não completou vem primeiro, contra a meta no mesmo tempo');
       const ritmos = (await p.locator('.in-posts li .num b').allTextContents()).slice(1).map(n);
       t.igual(ritmos, [...ritmos].sort((x, y) => y - x), 'e os outros do mais rápido ao mais lento');
       t.ok(await p.locator('.in-formatos li').count() >= 2, 'a média de cada formato');

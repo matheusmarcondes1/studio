@@ -8,9 +8,11 @@
    os 28 dias de antes. Os dados vêm de studio_ig_dia.
    ============================================================ */
 import { esc, ic } from '../nucleo/soma.js';
-import { lerDia, ErroStudio, type DiaInteiro, type ArrancadaLida, type NumeroDaConta } from '../instagram/api';
+import { lerDia, lerTendencias, ErroStudio, type DiaInteiro, type ArrancadaLida, type NumeroDaConta } from '../instagram/api';
 import { TIPOS, pontos, quantas, grade, pico, faixaForte, mediaDiaria, mistura, tipoAcima, origemDoDia, somar, posicao, emBrasilia, diaDaSemana, mediaPorMinuto, fmtRitmo, type Pesos } from '../instagram/interacoes';
 import { formatoDe, marcaComNome, legenda } from '../instagram/formatos';
+import { deInteracoes } from '../instagram/metas';
+import { rosto } from './satisfacao';
 import { DIAS, nomeDia, nomeMes, maiuscula, horaDe, pts, plural, parte, curto } from '../instagram/dizer';
 import { semana, regua, fmt, fmtPct } from '../graficos/graficos';
 
@@ -36,6 +38,9 @@ export async function abrirDia(dia: string, c: Contexto): Promise<void> {
   try { const d = await lerDia(dia); if (atual !== dia) return; corpo.innerHTML = relatorio(d, c); corpo.scrollTop = 0; }
   catch (e){ if (atual === dia) corpo.innerHTML = UI.nota((e as ErroStudio).status === 'sem_migracao' ? 'atencao' : 'erro', `<p>${esc((e as Error).message)}</p>`); }
   corpo.removeAttribute('aria-busy');
+  /* a meta do dia: o mesmo dia da semana nos 12 meses de antes. Hoje ainda soma, e não se julga */
+  const t = dia < c.hoje ? await lerTendencias('dia', 7, dia).catch(() => null) : null, lugar = corpo.querySelector('.rel>.ig-num');
+  if (t && !t.aberta && atual === dia) lugar?.insertAdjacentHTML('beforeend', rosto('dia-pontos', deInteracoes(t, c.pesos).pontos, { pesos: c.pesos }));
 }
 
 function relatorio(d: DiaInteiro, c: Contexto): string {

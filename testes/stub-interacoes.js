@@ -97,3 +97,5 @@ RPCS_EXTRA.studio_ig_dia = vale(({ p_dia }) => {
     posts: posts.filter(p => p.t0 >= a && p.t0 < b).sort((x, y) => x.t0 - y.t0).map(p => ({ ...curto(p.m), alcance: metricas(p.m).alcance, interacoes: metricas(p.m).interacoes })), ultimo: ult ? curto(ult.m) : null, conta: naConta(p_dia),
     conta_media: { dias: contas.length, ...Object.fromEntries(['alcance', 'visualizacoes', 'visitas_perfil', 'seguidores_novos', 'deixaram_de_seguir'].map(k => [k, contas.length ? Math.round(contas.reduce((s, x) => s + x[k], 0) / contas.length * 10) / 10 : null])) }, agenda: AGENDA[p_dia] || [] });
 });
+/* o que o banco falso das metas (stub-metas.js) reaproveita */
+export { posts, curto, dias, diaBR, maisDias, inicioBR, tem, DESDE };

@@ -19,7 +19,7 @@
    ============================================================ */
 import { esc } from '../nucleo/soma.js';
 
-export interface Ponto { rotulo: string; valor: number | null; dica?: string; cor?: string; nota?: string }
+export interface Ponto { rotulo: string; /** por extenso, na dica e na tabela, quando o eixo só tem lugar para o curto */ longo?: string; valor: number | null; dica?: string; cor?: string; nota?: string }
 export const fmt = (n: number | null | undefined, compacto = false): string =>
   n == null || !Number.isFinite(n) ? '—'
     : new Intl.NumberFormat('pt-BR', compacto && Math.abs(n) >= 10000 ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 0 }).format(n);
@@ -32,6 +32,12 @@ export interface OpcoesGrafico { titulo: string; altura?: number; unidade?: stri
   legenda?: string;
   /** uma marca por coluna, embaixo dela (a classe da cor) */
   marcas?: string[];
+  /** uma linha tracejada na altura da meta, com o nome dela na legenda */
+  meta?: { valor: number; nome: string } | null;
+  /** até onde vai a escala, quando não é o maior valor (100, numa parte do todo) */
+  ate?: number;
+  /** qual leva o destaque, quando não é o maior */
+  destaque?: number;
   /** como escrever o número, quando não é um inteiro */
   escreve?: (n: number | null) => string }
 
@@ -41,7 +47,10 @@ const maior = (dados: Ponto[]) => Math.max(...dados.map(d => d.valor ?? 0), 0);
 const melhor = (dados: Ponto[]): number => { const mx = maior(dados), l = dados.flatMap((d, i) => d.valor === mx && mx > 0 ? [i] : []); return l.length === 1 ? l[0] : -1; };
 /* o que se aponta: o primeiro entra pelo Tab, os outros pelas setas */
 const alvo = (d: Ponto, i: number, o: OpcoesGrafico, classe = '', estilo = '') => { const val = d.dica || num(d.valor, o);
-  return `class="gr-m${classe ? ' ' + classe : ''}" role="img" tabindex="${i ? -1 : 0}" aria-label="${esc(`${d.rotulo}: ${val}`)}" data-i="${i}" data-rot="${esc(d.rotulo)}" data-val="${esc(val)}"${estilo ? ` style="${estilo}"` : ''}`; };
+  return `class="gr-m${classe ? ' ' + classe : ''}" role="img" tabindex="${i ? -1 : 0}" aria-label="${esc(`${d.longo || d.rotulo}: ${val}`)}" data-i="${i}" data-rot="${esc(d.longo || d.rotulo)}" data-val="${esc(val)}"${estilo ? ` style="${estilo}"` : ''}`; };
+/* o teto do gráfico cabe a meta, e a linha dela atravessa as colunas */
+const teto = (dados: Ponto[], o: OpcoesGrafico) => Math.max(maior(dados), o.meta?.valor || 0, o.ate || 0) || 1;
+const linhaMeta = (o: OpcoesGrafico, mx: number) => o.meta && o.meta.valor > 0 ? `<i class="gr-linha" style="--v:${(o.meta.valor / mx).toFixed(4)}" aria-hidden="true"></i>` : '';
 const nomesX = (dados: Ponto[], o: OpcoesGrafico) => { const n = dados.length, k = o.rotulosX === 'todos' ? 1 : o.rotulosX === 'pontas' ? n - 1 : Math.ceil(n / 7);
   return dados.map((d, i) => (n - 1 - i) % (k || 1) ? '' : d.rotulo); };
 
@@ -51,10 +60,10 @@ const marcasX = (o: OpcoesGrafico, n: number) => o.marcas ? `<div class="gr-x gr
 export function colunas(dados: Ponto[], o: OpcoesGrafico): string {
   if (!dados.some(d => d.valor != null)) return vazio(o);
   if (dados.length > 16) return faixas(dados, o, larguraDa(dados.length));
-  const mx = maior(dados) || 1, m = melhor(dados), h = o.altura || 128, un = o.unidades && mx <= h / 6, nomes = nomesX(dados, { rotulosX: 'todos', ...o });
+  const mx = teto(dados, o), m = o.destaque ?? melhor(dados), h = o.altura || 128, un = o.unidades && mx <= h / 6, nomes = nomesX(dados, { rotulosX: 'todos', ...o });
   return moldura(o, `<div class="gr-cols" style="--n:${dados.length};--gh:${h}px">${dados.map((d, i) => `<div ${alvo(d, i, o, i === m ? 'melhor' : '')}>
-      ${i === m ? `<b style="--v:${(d.valor || 0) / mx}">${esc(num(d.valor, o))}</b>` : ''}
-      ${UI.barrinhas({ forma: 'regua', empe: true, v: d.valor || 0, ate: mx, ...(un ? { casas: mx } : { passo: 6 }), tom: i === m || m < 0 ? 'gr-forte' : 'gr-fraco' })}</div>`).join('')}</div>
+      ${i === m ? `<b style="--v:${o.destaque == null ? (d.valor || 0) / mx : 1}">${esc(num(d.valor, o))}</b>` : ''}
+      ${UI.barrinhas({ forma: 'regua', empe: true, v: d.valor || 0, ate: mx, ...(un ? { casas: mx } : { passo: 6 }), tom: i === m || m < 0 ? 'gr-forte' : 'gr-fraco' })}</div>`).join('')}${linhaMeta(o, mx)}</div>
     ${marcasX(o, dados.length)}<div class="gr-x" style="--n:${dados.length}" aria-hidden="true">${nomes.map(n => `<span>${esc(n)}</span>`).join('')}</div>`, dados);
 }
 
@@ -67,12 +76,14 @@ export function linha(dados: Ponto[], o: OpcoesGrafico): string {
 /* quantos traços cada dia ocupa, com o vão entre os dias */
 const larguraDa = (n: number) => n <= 7 ? 13 : n <= 14 ? 7 : n <= 31 ? 5 : n <= 60 ? 3 : 1;
 function faixas(dados: Ponto[], o: OpcoesGrafico, larg: number): string {
-  const n = dados.length, mx = maior(dados) || 1, m = melhor(dados), h = o.altura || 128, casas = n * larg - (larg > 1 ? 1 : 0);
-  const v = dados.flatMap(d => Array.from({ length: larg }, (_, k) => larg > 1 && k === larg - 1 ? null : d.valor)).slice(0, casas);
+  const n = dados.length, mx = teto(dados, o), m = o.destaque ?? melhor(dados), h = o.altura || 128, casas = n * larg - (larg > 1 ? 1 : 0);
+  const tracos = (so: (i: number) => boolean) => dados.flatMap((d, i) => Array.from({ length: larg }, (_, k) => larg > 1 && k === larg - 1 || !so(i) ? null : d.valor)).slice(0, casas);
+  /* com um destaque escolhido, ele é desenhado por cima, na cor forte */
+  const camada = (v: (number | null)[], forte: boolean) => UI.barrinhas({ forma: 'historico', dados: v, casas, de: 0, ate: mx, zonas: o.destaque == null ? [[0, 'gr-fraco'], [mx, 'gr-forte']] : [[0, forte ? 'gr-forte' : 'gr-fraco']], altura: h });
   const nomes = nomesX(dados, { rotulosX: 'alguns', ...o });
   return moldura(o, `<div class="gr-faixas" style="--n:${n};--gh:${h}px" data-larg="${larg}">
-      ${UI.barrinhas({ forma: 'historico', dados: v, casas, de: 0, ate: mx, zonas: [[0, 'gr-fraco'], [mx, 'gr-forte']], altura: h })}
-      ${dados.map((d, i) => `<div ${alvo(d, i, o, i === m ? 'melhor' : '')}>${i === m ? `<b${i < n * .12 ? ' class="ini"' : i > n * .88 ? ' class="fim"' : ''}>${esc(num(d.valor, o))}</b>` : ''}</div>`).join('')}</div>
+      ${o.destaque == null ? camada(tracos(() => true), false) : camada(tracos(i => i !== m), false) + camada(tracos(i => i === m), true)}
+      ${dados.map((d, i) => `<div ${alvo(d, i, o, i === m ? 'melhor' : '')}>${i === m ? `<b${i < n * .12 ? ' class="ini"' : i > n * .88 ? ' class="fim"' : ''}>${esc(num(d.valor, o))}</b>` : ''}</div>`).join('')}${linhaMeta(o, mx)}</div>
     ${marcasX(o, n)}<div class="gr-x${n > 16 ? ' solta' : ''}" style="--n:${n}" aria-hidden="true">${nomes.map(t => `<span>${esc(t)}</span>`).join('')}</div>`, dados);
 }
 
@@ -148,8 +159,8 @@ function vazio(o: OpcoesGrafico): string {
 function moldura(o: OpcoesGrafico, desenho: string, dados: Ponto[], pronta = ''): string {
   const tabela = o.tabela === false ? '' : `<details class="gr-tab n-gt"><summary>Ver os números</summary>
       <div class="n-gt-rola" tabindex="0">${pronta || `<table><thead><tr><th scope="col">${esc(o.titulo)}</th><th scope="col" class="num">Valor</th></tr></thead>
-      <tbody>${dados.map(d => `<tr><td>${esc(d.rotulo)}</td><td class="num">${esc(d.dica || num(d.valor, o))}</td></tr>`).join('')}</tbody></table>`}</div></details>`;
-  return `<div class="gr" role="group" aria-label="${esc(o.titulo)}">${desenho}${o.legenda || ''}${tabela}</div>`;
+      <tbody>${dados.map(d => `<tr><td>${esc(d.longo || d.rotulo)}</td><td class="num">${esc(d.dica || num(d.valor, o))}</td></tr>`).join('')}</tbody></table>`}</div></details>`;
+  return `<div class="gr" role="group" aria-label="${esc(o.titulo)}">${desenho}${o.meta && o.meta.valor > 0 ? `<p class="fmt-legenda"><span class="fmt-nome"><i class="gr-traco" aria-hidden="true"></i>${esc(o.meta.nome)}</span></p>` : ''}${o.legenda || ''}${tabela}</div>`;
 }
 
 /* A dica: uma só, junto do ponteiro ou do traço em foco; o valor em
