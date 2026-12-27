@@ -32,7 +32,7 @@ async function abrir(hash, { largura = 1440, altura = 960, caminho = 'index.html
     r.fulfill({ contentType:'image/jpeg', body:JPG, headers:{ 'Access-Control-Allow-Origin':'*' } }));
   await p.route(/fonts\.googleapis|raw\.githubusercontent|pokeapi|brand\.neurodynamics|api\.unsplash|api\.pexels/, r => r.abort());
   await p.goto(BASE + mapear(hash), { waitUntil:'domcontentloaded' });
-  if (caminho === 'index.html') await p.waitForSelector('#hd:not([hidden])');
+  if (caminho === 'index.html') await p.waitForSelector('#hd:not([hidden])', { state:'attached' });
   return { ctx, p, erros };
 }
 async function fechar({ ctx, erros }){ confere('sem erro de página', erros.length === 0, erros); await ctx.close(); }

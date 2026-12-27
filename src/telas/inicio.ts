@@ -1,18 +1,21 @@
 /* ============================================================
    INÍCIO (#/) · o painel
-   Os números do Instagram no período (7, 14 ou 30 dias, terminando
-   ontem): seguidores e os novos, o alcance (o total da Meta, não a
-   soma dos dias) com a comparação com o período anterior, as
-   visualizações e as interações, e o último post. Abaixo, o que vem:
-   os próximos posts do calendário e o que espera a sua aprovação.
+   Três perguntas, de cima para baixo:
+   1. Por onde andam as peças: o caminho das ideias até o Instagram, com
+      um traço por peça e o fio correndo onde há o que passar.
+   2. Como vai a conta no período (7, 14 ou 30 dias, terminando ontem):
+      seguidores, alcance (o total da Meta, não a soma dos dias),
+      engajamento e o último post, contra o período anterior.
+   3. O que vem: os próximos 7 dias, um traço por hora, e o que espera
+      a sua aprovação.
    Sem a conta conectada, o painel diz como conectar.
    ============================================================ */
-import { $, esc, cabecalho, ic, fmtD, primeiroNome, toast } from '../nucleo/soma.js';
-import { REDES, rotuloStatus } from '../nucleo/vocabulario';
+import { $, esc, ic, fmtD, primeiroNome, toast } from '../nucleo/soma.js';
+import { REDES, STATUS, rotuloStatus } from '../nucleo/vocabulario';
 import { state, sb } from '../nucleo/estado';
-import { podeAprovarStudio, souAdmin } from '../nucleo/casca';
+import { podeAprovarStudio, souAdmin, contarNoMenu } from '../nucleo/casca';
 import { lerPainel, chamar, ErroStudio, type Painel, type Totais } from '../instagram/api';
-import { colunas, linha, fmt, fmtPct, type Ponto } from '../graficos/graficos';
+import { colunas, linha, regua, fmt, fmtPct, type Ponto } from '../graficos/graficos';
 
 const CHAVE_PERIODO = 'studio.periodo';
 const periodo = (): number => { try { const v = Number(localStorage.getItem(CHAVE_PERIODO)); return [7, 14, 30].includes(v) ? v : 7; } catch { return 7; } };
@@ -25,12 +28,10 @@ export async function telaInicio(): Promise<void> {
   const dias = periodo();
   const eu = state.membros.find(m => m.registro === state.perfil?.registro);
   const h = new Date().getHours(), saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-  $('#main').innerHTML = cabecalho({ espaco: 'Studio', titulo: `${saud}, ${primeiroNome(eu?.nome || state.perfil?.nome || '')}.`.replace(', .', '.'),
-    lead: '<span id="ig-lead">Carregando os números…</span>',
-    acoes: [`<div class="seg ig-seg" role="radiogroup" aria-label="Período">${[7, 14, 30].map(n =>
-        `<button type="button" role="radio" aria-checked="${n === dias}" class="${n === dias ? 'on' : ''}" onclick="igPeriodo(${n})">${n} dias</button>`).join('')}</div>`,
-      podeAprovarStudio() ? `<button class="btn ghost" id="ig-atualizar" onclick="igAtualizar()">${ic('repetir')} Atualizar agora</button>` : ''] })
-    + `<div id="ig-painel" class="ig-painel"><div class="carregando"><span class="spin"></span> Carregando…</div></div>`;
+  $('#main').innerHTML = UI.cab({ titulo: `${saud}, ${primeiroNome(eu?.nome || state.perfil?.nome || '')}.`.replace(', .', '.'),
+    guiaHtml: '<span id="ig-lead">Carregando…</span>',
+    acoes: podeAprovarStudio() ? [`<button class="btn ghost" id="ig-atualizar" onclick="igAtualizar()">${UI.ic('atualizar')} Atualizar agora</button>`] : [] })
+    + `<div id="ig-painel" class="ig-painel" aria-busy="true">${UI.esqueleto(5)}</div>`;
   const [painel, pubs] = await Promise.all([
     lerPainel(dias).catch((e: ErroStudio) => e),
     Promise.resolve(sb.from('studio_publicacoes').select('*')  /* '*': as colunas da 1.2.0 (publicar_auto…) entram sem quebrar quem ainda não migrou */
@@ -41,10 +42,10 @@ export async function telaInicio(): Promise<void> {
 }
 
 function delta(atual?: number | null, antes?: number | null, rotulo = ''): string {
-  if (atual == null || antes == null || antes === 0) return `<span class="ig-delta neutro">${esc(rotulo ? 'sem ' + rotulo + ' para comparar' : '')}</span>`;
+  if (atual == null || antes == null || antes === 0) return `<span class="ig-delta neutro">${rotulo ? 'sem período anterior' : ''}</span>`;
   const p = (atual - antes) / antes * 100, sobe = p >= 0;
   return `<span class="ig-delta ${sobe ? 'sobe' : 'desce'}"><span aria-hidden="true">${sobe ? '▲' : '▼'}</span> ${esc(fmtPct(Math.abs(p)))}
-    <span class="muted">${esc(rotulo)}</span></span>`;
+    <span class="ig-ante">${esc(rotulo)}</span></span>`;
 }
 
 function desenhar(p: Painel | ErroStudio, pubs: Pub[], aprov: { publicacao_id: string; versao: number; registro: number; decisao: string }[]): void {
@@ -56,6 +57,7 @@ function desenhar(p: Painel | ErroStudio, pubs: Pub[], aprov: { publicacao_id: s
   const esperando = podeAprovarStudio() ? pubs.filter(x => x.status === 'aprovacao' && x.enviado_por !== eu
     && !aprov.some(a => a.publicacao_id === x.id && a.versao === x.versao && a.registro === eu && a.decisao === 'aprovada')) : [];
   const falhas = pubs.filter(x => x.publicacao_estado === 'falhou');
+  contarNoMenu('quadro', esperando.length, 'esperando a sua aprovação');
   $('#ig-lead').textContent = [
     semana.length ? `${semana.length} ${semana.length === 1 ? 'post programado' : 'posts programados'} para os próximos 7 dias` : 'Nada programado para os próximos 7 dias',
     esperando.length ? `${esperando.length} esperando a sua aprovação` : (podeAprovarStudio() ? 'nenhuma peça esperando você' : '')
@@ -63,91 +65,128 @@ function desenhar(p: Painel | ErroStudio, pubs: Pub[], aprov: { publicacao_id: s
 
   let numeros = '';
   if (p instanceof ErroStudio){
-    numeros = `<div class="aviso-box ${p.status === 'sem_migracao' ? 'warn' : 'err'}">${esc(p.message)}</div>`;
+    numeros = UI.nota(p.status === 'sem_migracao' ? 'atencao' : 'erro', `<p>${esc(p.message)}</p>`);
   } else if (!p.integracao){
-    numeros = `<section class="card ig-conectar">${ic('instagram')}<div><h3>Conecte o Instagram</h3>
-      <p class="small muted">Com a conta conectada, o painel mostra os seguidores, o alcance e o engajamento, e o Studio publica sozinho o que foi aprovado.</p>
-      ${souAdmin() ? `<a class="btn solid mini" href="#/config/integracoes">Conectar a conta</a>` : '<p class="small">Quem conecta é o admin, em Configurações › Integrações.</p>'}</div></section>`;
+    numeros = `<section class="card ig-conectar">${ic('instagram')}<div><h2>Instagram</h2>
+      <p>Nenhuma conta conectada.</p></div>${souAdmin() ? '<a class="btn solid" href="#/config/integracoes">Conectar a conta</a>' : UI.info('Quem conecta é o admin, em Configurações, Integrações.', 'Quem conecta')}</section>`;
   } else {
     numeros = tiles(p);
   }
   const i = !(p instanceof ErroStudio) ? p.integracao : null;
-  el.innerHTML = numeros + `<div class="ig-2col">
-    <section class="card ig-proximos"><header class="ig-cab"><h3>Próximos posts</h3><a class="mini" href="#/calendario">${ic('cal')} Calendário</a></header>
-      ${proximos.length ? `<ul class="ig-lista">${proximos.map(x => itemPub(x)).join('')}</ul>` : '<p class="small muted">Nada com data marcada. As ideias e o que está em produção estão no <a href="#/quadro">quadro</a>.</p>'}</section>
-    <section class="card"><header class="ig-cab"><h3>Para você</h3></header>
-      ${esperando.length ? `<p class="ig-rot">Esperando a sua aprovação</p><ul class="ig-lista">${esperando.slice(0, 5).map(x => itemPub(x)).join('')}</ul>` : ''}
-      ${falhas.length ? `<p class="ig-rot">Não publicou</p><ul class="ig-lista">${falhas.map(x => itemPub(x)).join('')}</ul>` : ''}
-      ${i ? estadoConta(i) : ''}
-      ${!esperando.length && !falhas.length && !i ? '<p class="small muted">Nada esperando por você.</p>' : ''}</section>
+  el.removeAttribute('aria-busy');
+  el.innerHTML = fluxo(pubs, i, esperando.length, falhas.length) + numeros + `<div class="ig-2col${esperando.length || falhas.length || avisos(i) ? '' : ' so'}">
+    <section class="card ig-proximos"><header class="ig-cab"><h2>Próximos 7 dias</h2><a class="btn ghost mini" href="#/calendario">${ic('cal')} Calendário</a></header>
+      ${semanaEmTracos(semana)}
+      ${proximos.length > semana.length ? `<h3 class="ig-rot">Depois</h3><ul class="ig-lista">${proximos.slice(semana.length).map(x => itemPub(x)).join('')}</ul>` : ''}</section>
+    ${esperando.length || falhas.length || avisos(i) ? `<section class="card ig-voce"><header class="ig-cab"><h2>Para você</h2></header>
+      ${esperando.length ? `<h3 class="ig-rot">Esperando a sua aprovação</h3><ul class="ig-lista">${esperando.slice(0, 5).map(x => itemPub(x)).join('')}</ul>` : ''}
+      ${falhas.length ? `<h3 class="ig-rot">Não publicou</h3><ul class="ig-lista">${falhas.map(x => itemPub(x)).join('')}</ul>` : ''}
+      ${avisos(i)}</section>` : ''}
   </div>`;
 }
 
+/* ---- 1. o caminho das peças ----
+   Um traço por peça. O fio corre quando há o que passar adiante, e
+   aparece cortado antes do Instagram quando a conta não está ligada ou
+   quando algo não saiu. */
+const DIA = 86400e3;
+function fluxo(pubs: Pub[], conta: Painel['integracao'] | null, espera: number, falhas: number): string {
+  const de = (st: string) => pubs.filter(x => x.status === st), agora = Date.now();
+  const etapas = STATUS.filter(([k]) => k !== 'publicada').map(([k, nome]) => {
+    const l = de(k), atras = l.filter(x => x.data_publicacao && new Date(x.data_publicacao).getTime() < agora - 3600e3).length;
+    const prox = l.map(x => x.data_publicacao).filter(Boolean).map(x => new Date(x as string)).filter(x => x.getTime() >= agora).sort((a, b) => a.getTime() - b.getTime())[0];
+    const nota = atras ? `${atras} com a data vencida` : k === 'aprovacao' && espera ? `${espera} com você` : prox ? `sai ${prox.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.,', ',')}` : k === 'ideia' && l.length ? 'sem data' : '';
+    return { k, nome, n: l.length, dif: atras || (k === 'aprovacao' ? espera : 0), nota, tom: atras ? 'erro' : k === 'aprovacao' && espera ? 'atencao' : '' };
+  });
+  const teto = Math.max(12, ...etapas.map(e => e.n));
+  const mes = de('publicada').filter(x => x.data_publicacao && new Date(x.data_publicacao).getTime() > agora - 30 * DIA).length;
+  const cortado = !conta || falhas > 0;
+  const fio = (a: string, b: string, vivo: boolean, corte = false) => UI.fios({ fios: [{ de: a, para: b, estado: corte ? 'cortado' : vivo ? 'vivo' : 'parado' }] });
+  return `<nav class="n-sinoptico ig-fluxo" data-sinoptico aria-label="Peças por etapa">${etapas.map((e, i) => `<a class="ig-etapa" data-no="${e.k}" href="#/${e.k === 'ideia' ? 'ideias' : 'quadro'}"${e.tom ? ` data-tom="${e.tom}"` : ''}>
+      <span>${esc(e.nome)}</span><b>${e.n}</b><em>${esc(e.nota)}</em>${UI.barrinhas({ forma: 'regua', v: e.n, ate: teto, casas: teto, altura: 18,
+        /* só os vencidos (ou os que esperam por você) mudam de cor */
+        ...(e.dif ? { porRisco: true, inverso: true, zonas: [[teto, 'gr-forte'], [teto * (e.dif - 1) / (teto - 1) + .01, e.tom]] } : { tom: 'gr-forte' }) })}</a>
+      ${i < etapas.length - 1 ? fio(e.k, etapas[i + 1].k, e.n > 0) : fio(e.k, 'instagram', e.n > 0, cortado)}`).join('')}
+    <a class="ig-etapa" data-no="instagram" href="#/publicados"${cortado ? ' data-tom="atencao"' : ''}><span>${conta?.usuario ? '@' + esc(conta.usuario) : 'Instagram'}</span><b>${mes}</b>
+      <em>${falhas ? `${falhas} não ${falhas === 1 ? 'saiu' : 'saíram'}` : !conta ? 'sem conta' : 'em 30 dias'}</em>${UI.barrinhas({ forma: 'regua', v: mes, ate: Math.max(12, mes), casas: Math.max(12, mes), tom: 'gr-forte', altura: 18 })}</a></nav>`;
+}
+
+/* ---- 3. a semana: 7 dias de 24 traços, um por hora ---- */
+function semanaEmTracos(semana: Pub[]): string {
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0); const h = new Date().getHours();
+  return `<ol class="ig-semana">${Array.from({ length: 7 }, (_, k) => {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + k), l = semana.filter(x => new Date(x.data_publicacao as string).toDateString() === d.toDateString());
+    const horas = new Map(l.map(x => [new Date(x.data_publicacao as string).getHours(), x.status]));
+    return `<li class="${k ? '' : 'hoje'}${l.length ? ' tem' : ''}"><p><b>${esc(k ? d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '') : 'hoje')}</b> ${d.getDate()}</p>
+      <div class="ig-horas" aria-hidden="true">${Array.from({ length: 24 }, (_, j) => `<i${horas.has(j) ? ` class="st-${esc(horas.get(j) as string)}"` : !k && j < h ? ' class="foi"' : !k && j === h ? ' class="agora"' : ''}></i>`).join('')}</div>
+      ${l.length ? `<ul>${l.map(x => itemPub(x, true)).join('')}</ul>` : '<span class="sr">nada marcado</span>'}</li>`; }).join('')}</ol>`;
+}
+
+/* ---- 2. a conta ---- */
+/* o número contra o período anterior: a mesma escala, com o anterior num traço alto */
+function contra(atual?: number | null, antes?: number | null, rotulo = ''): string {
+  return antes ? regua(atual, Math.max(atual || 0, antes) * 1.15, { meta: antes, rotulo: `${rotulo}: ${fmt(atual)}, antes ${fmt(antes)}`, altura: 16 }) : '';
+}
 function tiles(p: Painel): string {
-  const t: Totais = p.totais || {}, a: Totais | null = p.anterior;
-  const r = `os ${p.periodo.dias} dias anteriores`;
-  const serie = p.serie || [];
+  const t: Totais = p.totais || {}, a: Totais | null = p.anterior, n = p.periodo.dias;
+  const serie = p.serie || [], u = p.ultimo_post;
   const novos: Ponto[] = serie.map(s => ({ rotulo: diaCurto(s.dia), valor: s.novos, dica: `${fmt(s.novos)} novos seguidores` }));
-  const alcance: Ponto[] = serie.map(s => ({ rotulo: diaCurto(s.dia), valor: s.alcance, dica: `${fmt(s.alcance)} de alcance no dia` }));
-  const u = p.ultimo_post;
-  const conta = p.integracao?.usuario ? '@' + p.integracao.usuario : 'a conta';
-  return `<p class="ig-periodo small muted">${esc(conta)}, de ${esc(fmtD(p.periodo.de))} a ${esc(fmtD(p.periodo.ate))}</p>
+  const alcance: Ponto[] = serie.map(s => ({ rotulo: diaCurto(s.dia), valor: s.alcance, dica: `${fmt(s.alcance)} de alcance` }));
+  const taxa = (x?: { interacoes?: number | null; alcance?: number | null } | null) => x?.alcance && x.interacoes != null ? x.interacoes / x.alcance * 100 : null;
+  const tx = taxa(t), txA = taxa(a), txU = taxa(u), teto = Math.max(10, Math.ceil(Math.max(tx || 0, txA || 0) * 1.25 / 5) * 5);
+  return `<section class="ig-conta" aria-labelledby="ig-conta-t"><header class="ig-cab"><h2 id="ig-conta-t">${esc(p.integracao?.usuario ? '@' + p.integracao.usuario : 'A conta')}</h2>
+      <span class="ig-periodo">${esc(diaCurto(p.periodo.de))} a ${esc(diaCurto(p.periodo.ate))}</span>
+      <div class="seg ig-seg" role="radiogroup" aria-label="Período">${[7, 14, 30].map(d => `<button type="button" role="radio" aria-checked="${d === n}" class="${d === n ? 'on' : ''}" onclick="igPeriodo(${d})">${d} dias</button>`).join('')}</div></header>
   <div class="ig-tiles">
-    <section class="card ig-tile ig-destaque" aria-label="Seguidores">
-      <span class="ig-tile-rot">Seguidores</span>
-      <span class="ig-valor">${esc(fmt(p.seguidores.atual))}</span>
-      <span class="ig-sub">${p.seguidores.novos != null ? `<b>+${esc(fmt(p.seguidores.novos))}</b> novos em ${p.periodo.dias} dias` : ''}${p.seguidores.deixaram ? `, ${esc(fmt(p.seguidores.deixaram))} deixaram de seguir` : ''}</span>
-      ${colunas(novos, { titulo: 'Novos seguidores por dia', largura: 300, altura: 96, rotulosX: 'pontas', vazio: 'A série de novos seguidores aparece depois da primeira coleta.' })}
+    <section class="card ig-tile ig-destaque" aria-label="Seguidores"><h3>Seguidores</h3>
+      <p class="ig-num"><b class="ig-valor">${esc(fmt(p.seguidores.atual))}</b><span class="ig-sub">${p.seguidores.novos != null ? `<b>+${esc(fmt(p.seguidores.novos))}</b> novos` : ''}${p.seguidores.deixaram ? `, ${esc(fmt(p.seguidores.deixaram))} saíram` : ''}</span></p>
+      ${colunas(novos, { titulo: 'Novos seguidores por dia', altura: 120, rotulosX: 'pontas', unidades: true, vazio: 'A série começa na primeira coleta.' })}
     </section>
-    <section class="card ig-tile" aria-label="Alcance">
-      <span class="ig-tile-rot">Alcance</span>
-      <span class="ig-valor">${esc(fmt(t.alcance, true))}</span>
-      <span class="ig-sub">contas alcançadas ${delta(t.alcance, a?.alcance, 'vs. ' + r)}</span>
-      ${linha(alcance, { titulo: 'Alcance por dia', largura: 300, altura: 96, rotulosX: 'pontas', vazio: 'O alcance por dia aparece depois da primeira coleta.' })}
+    <section class="card ig-tile ig-larga" aria-label="Alcance"><h3>Alcance</h3>
+      <p class="ig-num"><b class="ig-valor">${esc(fmt(t.alcance, true))}</b><span class="ig-sub">${delta(t.alcance, a?.alcance, `que nos ${n} dias anteriores`)}</span></p>
+      ${linha(alcance, { titulo: 'Alcance por dia', altura: 120, rotulosX: n > 14 ? 'alguns' : 'todos', vazio: 'A série começa na primeira coleta.' })}
     </section>
-    <section class="card ig-tile" aria-label="Engajamento">
-      <span class="ig-tile-rot">Engajamento</span>
-      <div class="ig-dois">
-        <div><span class="ig-valor">${esc(fmt(t.visualizacoes, true))}</span><span class="ig-sub">visualizações ${delta(t.visualizacoes, a?.visualizacoes)}</span></div>
-        <div><span class="ig-valor">${esc(fmt(t.interacoes, true))}</span><span class="ig-sub">interações ${delta(t.interacoes, a?.interacoes)}</span></div>
-      </div>
-      <p class="ig-sub">${t.alcance && t.interacoes != null ? `<b>${esc(fmtPct(t.interacoes / t.alcance * 100))}</b> das contas alcançadas interagiram` : ''}${t.contas_engajadas != null ? `, ${esc(fmt(t.contas_engajadas))} contas engajadas` : ''}</p>
+    <section class="card ig-tile ig-eng" aria-label="Engajamento"><h3>Engajamento${UI.info('Interações sobre contas alcançadas. O traço alto e o nome “antes” são o período anterior.', 'Sobre o engajamento')}</h3>
+      <div class="ig-eng-corpo">${UI.instrumento({ arco: true, valor: tx == null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(tx), un: tx == null ? '' : '%', nota: 'das contas alcançadas',
+          grafico: UI.barrinhas({ forma: 'arco', v: tx || 0, ate: teto, tom: 'gr-forte', marcas: [[0, '0'], ...(txA != null ? [[txA, 'antes', 'tinta']] as [number, string, string][] : []), [teto, teto + '%']], rotulo: `Engajamento: ${fmtPct(tx)}${txA != null ? `, antes ${fmtPct(txA)}` : ''}` }) })}
+        <div class="ig-medidas">
+          <div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.visualizacoes, true))}</b><span class="ig-sub">visualizações ${delta(t.visualizacoes, a?.visualizacoes)}</span></p>${contra(t.visualizacoes, a?.visualizacoes, 'Visualizações')}</div>
+          <div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.interacoes, true))}</b><span class="ig-sub">interações ${delta(t.interacoes, a?.interacoes)}</span></p>${contra(t.interacoes, a?.interacoes, 'Interações')}</div>
+          ${t.contas_engajadas != null ? `<div><p class="ig-num"><b class="ig-valor">${esc(fmt(t.contas_engajadas, true))}</b><span class="ig-sub">contas engajadas</span></p>${contra(t.contas_engajadas, a?.contas_engajadas, 'Contas engajadas')}</div>` : ''}
+        </div></div>
     </section>
-    <section class="card ig-tile ig-ultimo" aria-label="Último post">
-      <span class="ig-tile-rot">Último post${u?.publicado_em ? ', ' + esc(fmtD(u.publicado_em)) : ''}</span>
+    <section class="card ig-tile ig-ultimo" aria-label="Último post"><h3>Último post</h3>
       ${u ? `<div class="ig-ult">
           ${u.miniatura || u.media_url ? `<img src="${esc(u.miniatura || u.media_url || '')}" alt="" loading="lazy">` : `<span class="ig-ult-vazio">${ic('imagem')}</span>`}
           <div><p class="ig-leg">${esc((u.titulo_studio || u.legenda || 'Sem legenda').slice(0, 90))}</p>
-            ${u.codigo ? `<a class="cab-cod" href="#/${esc(u.codigo)}">${esc(u.codigo)}</a>` : ''}</div></div>
+            <p class="ig-sub">${u.codigo ? `<a class="cab-cod" href="#/${esc(u.codigo)}">${esc(u.codigo)}</a> ` : ''}${esc(u.publicado_em ? fmtD(u.publicado_em) : '')}</p></div></div>
+        ${txU != null ? `<div class="ig-taxa"><p class="ig-num"><b>${esc(fmtPct(txU))}</b><span class="ig-sub">de engajamento${tx != null ? `, a conta tem ${esc(fmtPct(tx))}` : ''}</span></p>${regua(txU, Math.max(teto, Math.ceil(txU / 5) * 5), { meta: tx, rotulo: `Engajamento do post: ${fmtPct(txU)}` })}</div>` : ''}
         <dl class="ig-mini"><div><dt>Alcance</dt><dd>${esc(fmt(u.alcance))}</dd></div><div><dt>Interações</dt><dd>${esc(fmt(u.interacoes))}</dd></div>
-          <div><dt>Salvos</dt><dd>${esc(fmt(u.salvos))}</dd></div><div><dt>Compartilh.</dt><dd>${esc(fmt(u.compartilhamentos))}</dd></div></dl>
-        ${u.link ? `<a class="mini" href="${esc(u.link)}" target="_blank" rel="noopener">${ic('externo')} Abrir no Instagram</a>` : ''}`
-      : '<p class="small muted">Nenhum post coletado ainda.</p>'}
+          <div><dt>Salvos</dt><dd>${esc(fmt(u.salvos))}</dd></div><div><dt>Compartilhamentos</dt><dd>${esc(fmt(u.compartilhamentos))}</dd></div></dl>
+        ${u.link ? `<a class="btn ghost mini" href="${esc(u.link)}" target="_blank" rel="noopener">${ic('externo')} Abrir no Instagram</a>` : ''}`
+      : '<p class="ig-sub">Nenhum post coletado.</p>'}
     </section>
-  </div>`;
+  </div></section>`;
 }
 
-function itemPub(x: Pub): string {
-  const st = rotuloStatus(x.status);
-  const auto = x.publicar_auto !== false && (x.redes || []).includes('instagram');
-  const quando = x.data_publicacao ? new Date(x.data_publicacao).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'sem data';
+function itemPub(x: Pub, curto = false): string {
+  const auto = x.publicar_auto !== false && (x.redes || []).includes('instagram'), d = x.data_publicacao ? new Date(x.data_publicacao) : null;
+  const hora = d?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const quando = !d ? 'sem data' : curto ? hora : `${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${hora}`;
   return `<li><a href="#/${esc(x.codigo)}">
-    <span class="ig-quando">${esc(quando)}</span>
-    <span class="ig-tit"><span class="cab-cod">${esc(x.codigo)}</span> ${esc(x.titulo)}</span>
-    <span class="ig-meta">${(x.redes || []).map(r => `<span class="ig-rede">${esc(REDES[r]?.s || r)}</span>`).join('')}
-      <span class="pill ig-st-${esc(x.status)}">${esc(st)}</span>
+    <span class="ig-quando">${esc(quando)} <span class="cab-cod">${esc(x.codigo)}</span></span>
+    <span class="ig-tit">${esc(x.titulo)}</span>
+    <span class="ig-meta"><span class="ig-st st-${esc(x.status)}">${esc(rotuloStatus(x.status))}</span>${(x.redes || []).map(r => `<span class="ig-rede" title="${esc(REDES[r]?.l || r)}">${esc(REDES[r]?.s || r)}</span>`).join('')}
       ${x.publicacao_estado === 'falhou' ? `<span class="pill p-bad" title="${esc(x.publicacao_erro || '')}">Não publicou</span>`
-        : x.status === 'pronta' && auto ? `<span class="pill p-ok" title="Aprovada: o Studio publica no Instagram na hora marcada">${ic('raio')} Publica sozinho</span>` : ''}</span></a></li>`;
+        : x.status === 'pronta' && auto ? '<span class="ig-auto" title="O Studio publica no Instagram na hora marcada">Publica sozinho</span>' : ''}</span></a></li>`;
 }
 
-function estadoConta(i: NonNullable<Painel['integracao']>): string {
-  const vence = i.token_expira_em ? Math.round((new Date(i.token_expira_em).getTime() - Date.now()) / 86400e3) : null;
-  return `<p class="ig-rot">A conta</p><div class="ig-conta">
-    <span>${ic('instagram')} @${esc(i.usuario || '')}</span>
-    <span class="small muted">${i.ultima_sincronizacao ? 'Números de ' + esc(new Date(i.ultima_sincronizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : 'Ainda sem coleta'}</span>
-    ${i.ultimo_erro ? `<div class="aviso-box err small">${esc(i.ultimo_erro)}</div>` : ''}
-    ${vence != null && vence <= 14 ? `<div class="aviso-box warn small">O token da Meta vence em ${vence} ${vence === 1 ? 'dia' : 'dias'}. A renovação é automática; se ela falhar, conecte de novo em <a href="#/config/integracoes">Integrações</a>.</div>` : ''}
-  </div>`;
+/* o que a conta pede: um erro da coleta ou o token perto do fim */
+function avisos(i: Painel['integracao'] | null): string {
+  if (!i) return '';
+  const vence = i.token_expira_em ? Math.round((new Date(i.token_expira_em).getTime() - Date.now()) / DIA) : null;
+  return (i.ultimo_erro ? UI.nota('erro', `<p>${esc(i.ultimo_erro)}</p>`) : '')
+    + (vence != null && vence <= 14 ? UI.nota('atencao', `<p>O token da Meta vence em ${vence} ${vence === 1 ? 'dia' : 'dias'}. <a href="#/config/integracoes">Integrações</a></p>`) : '');
 }
 
 /* os botões do topo */

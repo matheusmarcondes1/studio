@@ -1,5 +1,7 @@
 /* ============================================================
    ANALYTICS (#/analytics) · o que funciona
+   Primeiro a resposta: o melhor pilar, formato, dia e horário, cada um
+   contra a média dos posts do período. Depois, de onde ela vem.
    Pelo que só o Studio sabe de cada post (o pilar e o formato) e pelo
    relógio (o dia da semana e o horário, em Brasília). As médias são
    das últimas métricas de cada post do período; a taxa de engajamento
@@ -7,10 +9,10 @@
    público e os melhores posts. Cada gráfico tem a tabela (Ver os
    números), e tudo sai em CSV.
    ============================================================ */
-import { $, esc, cabecalho, ic, fmtD } from '../nucleo/soma.js';
+import { $, esc, ic, fmtD } from '../nucleo/soma.js';
 import { PILARES, FORMATOS } from '../nucleo/vocabulario';
 import { lerAnalytics, ErroStudio, type Analytics, type Grupo } from '../instagram/api';
-import { barras, colunas, fmt, fmtPct, type Ponto } from '../graficos/graficos';
+import { barras, colunas, relogio, regua, fmt, fmtPct, type Ponto } from '../graficos/graficos';
 
 const anM = { dias: 90, medida: 'interacoes_medias' as keyof Grupo, dados: null as Analytics | null };
 const MEDIDAS: [keyof Grupo, string, string][] = [['interacoes_medias', 'Interações', 'interações em média'], ['alcance_medio', 'Alcance', 'de alcance em média'],
@@ -20,64 +22,84 @@ const nomePilar = (k: string) => k === 'sem_pilar' ? 'Sem pilar (de fora)' : PIL
 const nomeFormato = (k: string) => FORMATOS[k] || ({ feed_image: 'Imagem (de fora)', feed_carousel_album: 'Carrossel (de fora)', reels_video: 'Reels (de fora)', feed_video: 'Vídeo (de fora)' } as Record<string, string>)[k] || k;
 
 export async function telaAnalytics(): Promise<void> {
-  $('#main').innerHTML = cabecalho({ espaco: 'Studio', titulo: 'Analytics',
-    lead: 'O que funciona na conta: por pilar, por formato, pelo dia e pelo horário. As médias são das últimas métricas de cada post do período.',
-    acoes: [`<button class="btn ghost" onclick="anCsv()">${ic('down')} Baixar CSV</button>`] })
-    + `<div id="an-filtros"></div><div id="an-corpo"><div class="carregando"><span class="spin"></span> Carregando…</div></div>`;
+  $('#main').innerHTML = UI.cab({ titulo: 'Analytics', info: 'As médias são das últimas métricas de cada post do período. A taxa de engajamento é interações sobre alcance.',
+    acoes: [`<button class="btn ghost" onclick="anCsv()">${UI.ic('baixar')} Baixar CSV</button>`] })
+    + `<div id="an-filtros"></div><div id="an-corpo">${UI.esqueleto(6)}</div>`;
   filtros();
   try { anM.dados = await lerAnalytics(anM.dias); }
-  catch (e){ $('#an-corpo').innerHTML = `<div class="aviso-box ${(e as ErroStudio).status === 'sem_migracao' ? 'warn' : 'err'}">${esc((e as Error).message)}</div>`; return; }
-  desenhar();
+  catch (e){ $('#an-corpo').innerHTML = UI.nota((e as ErroStudio).status === 'sem_migracao' ? 'atencao' : 'erro', `<p>${esc((e as Error).message)}</p>`); return; }
+  filtros(); desenhar();
 }
 
 function filtros(): void {
-  $('#an-filtros').innerHTML = `<div class="ferramentas">
+  $('#an-filtros').innerHTML = `<div class="dt-ferr">
     <div class="seg" role="radiogroup" aria-label="Período">${[30, 90, 180, 365].map(n =>
       `<button type="button" role="radio" aria-checked="${n === anM.dias}" class="${n === anM.dias ? 'on' : ''}" onclick="anDias(${n})">${n === 365 ? '1 ano' : n + ' dias'}</button>`).join('')}</div>
     <div class="fld"><label for="an-medida">Comparar por</label><select id="an-medida" onchange="anMedida(this.value)">
-      ${MEDIDAS.map(([k, l]) => `<option value="${k}"${k === anM.medida ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div></div>`;
+      ${MEDIDAS.map(([k, l]) => `<option value="${k}"${k === anM.medida ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+    ${anM.dados?.posts ? `<span class="dt-total"><b>${anM.dados.posts}</b> posts desde ${esc(fmtD(anM.dados.desde))}</span>` : ''}</div>`;
 }
 
-const pontos = (gs: Grupo[], nome: (k: string) => string): Ponto[] => {
+const valor = (g: Grupo) => g[anM.medida] as number | null;
+const escrito = (v: number | null) => anM.medida === 'engajamento' ? fmtPct(v) : fmt(v);
+const nPosts = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
+const pontos = (gs: Grupo[], nome: (k: string) => string, extra?: (g: Grupo) => Partial<Ponto>): Ponto[] => {
   const m = MEDIDAS.find(x => x[0] === anM.medida)!;
-  return gs.map(g => ({ rotulo: nome(g.rotulo), valor: g[anM.medida] as number | null,
-    dica: (anM.medida === 'engajamento' ? fmtPct(g.engajamento) : fmt(g[anM.medida] as number | null)) + ' ' + m[2] + `, ${g.posts} ${g.posts === 1 ? 'post' : 'posts'}` }));
+  return gs.map(g => ({ rotulo: nome(g.rotulo), valor: valor(g), dica: g.posts ? `${escrito(valor(g))} ${m[2]}, ${nPosts(g.posts)}` : 'nenhum post', ...extra?.(g) }));
 };
+/* a média do período: cada grupo pesa pelos posts que tem */
+const media = (gs: Grupo[]): number => { const l = gs.filter(g => g.posts && valor(g) != null), n = l.reduce((a, g) => a + g.posts, 0); return n ? l.reduce((a, g) => a + g.posts * (valor(g) as number), 0) / n : 0; };
+/* o melhor grupo: com dois posts ou mais, quando houver algum assim */
+const melhorDe = (gs: Grupo[]): Grupo | undefined => { const l = gs.filter(g => g.posts && valor(g) != null && g.rotulo !== 'sem_pilar'), b = l.filter(g => g.posts >= 2); return (b.length ? b : l).sort((x, y) => (valor(y) || 0) - (valor(x) || 0))[0]; };
+
+function resposta(pergunta: string, gs: Grupo[], nome: (k: string) => string): string {
+  /* o que veio de fora não tem pilar: fica fora da disputa e da média dela */
+  const l = gs.filter(x => x.posts && valor(x) != null && x.rotulo !== 'sem_pilar'), g = melhorDe(l), md = media(l); if (!g) return `<div class="an-resposta"><span>${esc(pergunta)}</span><b>—</b><small>nenhum post</small></div>`;
+  const v = valor(g) || 0, dif = md ? Math.round((v - md) / md * 100) : 0, so = l.length === 1;
+  return `<div class="an-resposta"><span>${esc(pergunta)}</span><b>${esc(nome(g.rotulo))}</b>
+    ${regua(v, Math.max(v, md) * 1.15, { meta: so ? null : md, altura: 16, rotulo: `${nome(g.rotulo)}: ${escrito(v)}${so ? '' : `, a média é ${escrito(md)}`}` })}
+    <small><b>${esc(escrito(v))}</b> ${so ? 'sem outro para comparar' : dif > 0 ? `${dif}% acima da média` : dif < 0 ? `${-dif}% abaixo da média` : 'na média'}, ${nPosts(g.posts)}</small></div>`;
+}
 
 function desenhar(): void {
   const d = anM.dados; if (!d) return;
   const el = $('#an-corpo');
-  if (!d.posts){ el.innerHTML = `<div class="vazio"><p>Nenhum post com métricas nos últimos ${anM.dias} dias. O analytics começa depois da primeira coleta.</p></div>`; return; }
+  if (!d.posts){ el.innerHTML = UI.vazio({ titulo: `Nenhum post com métricas nos últimos ${anM.dias} dias.` }); return; }
   const m = MEDIDAS.find(x => x[0] === anM.medida)!;
   const unidade = anM.medida === 'engajamento' ? '%' : '';
   const ordemDia = [1, 2, 3, 4, 5, 6, 7].map(n => d.por_dia.find(g => Number(g.rotulo) === n) || { rotulo: String(n), posts: 0 } as Grupo);
   const horas = Array.from({ length: 24 }, (_, h) => d.por_hora.find(g => Number(g.rotulo) === h) || { rotulo: String(h).padStart(2, '0'), posts: 0 } as Grupo);
-  const melhorPilar = [...d.por_pilar].filter(g => g.rotulo !== 'sem_pilar' && g.posts >= 2).sort((a, b) => Number(b[anM.medida] ?? 0) - Number(a[anM.medida] ?? 0))[0];
+  const hora = (k: string) => Number(k) + 'h';
+  const topHoras = [...d.por_hora].filter(g => g.posts && valor(g) != null).sort((a, b) => (valor(b) || 0) - (valor(a) || 0)).slice(0, 4);
   const idade = Object.entries(d.publico?.idade || {}).sort((a, b) => a[0].localeCompare(b[0]));
   const cidades = Object.entries(d.publico?.cidade || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const corPilar = (g: Grupo): Partial<Ponto> => ({ cor: PILARES[g.rotulo]?.[2], nota: nPosts(g.posts) }), nota = (g: Grupo): Partial<Ponto> => ({ nota: nPosts(g.posts) });
+  const mxPost = Math.max(1, ...d.melhores.map(p => p.interacoes || 0));
+  const pessoas = (l: [string, number][]) => l.map(([k, v]) => ({ rotulo: k, valor: v, dica: fmt(v) + ' seguidores' }));
   el.innerHTML = `
-    <p class="small muted">${d.posts} posts desde ${esc(fmtD(d.desde))}.${melhorPilar ? ` O pilar que mais rende em ${esc(m[1].toLowerCase())}: <b>${esc(nomePilar(melhorPilar.rotulo))}</b>.` : ''}</p>
+    <section class="card an-respostas" aria-label="O que mais rende">${resposta('Pilar', d.por_pilar, nomePilar)}${resposta('Formato', d.por_formato, nomeFormato)}${resposta('Dia', ordemDia, k => DIAS[Number(k)])}${resposta('Horário', d.por_hora, hora)}</section>
     <div class="an-grade">
-      <section class="card"><h3>Por pilar</h3><p class="small muted">${esc(m[1])}, ${esc(m[2])}</p>
-        ${barras(pontos(d.por_pilar, nomePilar), { titulo: 'Por pilar', unidade })}</section>
-      <section class="card"><h3>Por formato</h3><p class="small muted">${esc(m[1])}, ${esc(m[2])}</p>
-        ${barras(pontos(d.por_formato, nomeFormato), { titulo: 'Por formato', unidade })}</section>
-      <section class="card"><h3>Pelo dia da semana</h3><p class="small muted">${esc(m[1])} dos posts publicados em cada dia</p>
-        ${colunas(pontos(ordemDia, k => DIAS[Number(k)].slice(0, 3)), { titulo: 'Pelo dia da semana', rotulosX: 'todos', unidade })}</section>
-      <section class="card"><h3>Pelo horário</h3><p class="small muted">${esc(m[1])} pela hora da publicação, em Brasília</p>
-        ${colunas(pontos(horas, k => k + 'h'), { titulo: 'Pelo horário', rotulosX: 'alguns', unidade })}</section>
-      <section class="card"><h3>Seguidores novos</h3><p class="small muted">Por dia</p>
-        ${colunas(d.seguidores.map(s => ({ rotulo: s.dia.slice(8, 10) + '/' + s.dia.slice(5, 7), valor: s.novos, dica: fmt(s.novos) + ' novos seguidores' })), { titulo: 'Seguidores novos por dia', rotulosX: 'alguns', vazio: 'Ainda sem a série de seguidores.' })}</section>
-      <section class="card"><h3>O público</h3>
-        ${idade.length ? `<p class="small muted">Os seguidores, por idade</p>${barras(idade.map(([k, v]) => ({ rotulo: k, valor: v, dica: fmt(v) + ' seguidores' })), { titulo: 'Seguidores por idade' })}` : ''}
-        ${cidades.length ? `<p class="small muted" style="margin-top:12px">As cidades com mais seguidores</p>${barras(cidades.map(([k, v]) => ({ rotulo: k, valor: v, dica: fmt(v) + ' seguidores' })), { titulo: 'Seguidores por cidade' })}` : ''}
-        ${!idade.length && !cidades.length ? '<p class="small muted">A Meta só mostra o público de contas com 100 seguidores ou mais, e ele chega na primeira coleta de segunda-feira.</p>' : ''}</section>
+      <section class="card"><h2>Por pilar</h2><p class="an-sub">${esc(m[1])}${unidade ? '' : ' em média'}</p>
+        ${barras(pontos(d.por_pilar, nomePilar, corPilar), { titulo: 'Por pilar', unidade })}</section>
+      <section class="card"><h2>Por formato</h2><p class="an-sub">${esc(m[1])}${unidade ? '' : ' em média'}</p>
+        ${barras(pontos(d.por_formato, nomeFormato, nota), { titulo: 'Por formato', unidade })}</section>
+      <section class="card menor"><h2>Dia da semana</h2><p class="an-sub">Dia em que o post saiu</p>
+        ${colunas(pontos(ordemDia, k => DIAS[Number(k)].slice(0, 3).toLowerCase()), { titulo: 'Dia da semana', altura: 190, rotulosX: 'todos', unidade })}</section>
+      <section class="card maior"><h2>Horário</h2><p class="an-sub">Hora em que o post saiu, em Brasília</p>
+        <div class="an-hora">${relogio(pontos(horas, hora), { titulo: 'Horário', unidade, tabela: false, meio: melhorDe(d.por_hora) ? 'melhor hora' : '' })}
+          <ol>${topHoras.map((g, i) => `<li><b>${esc(hora(g.rotulo))}</b><small>${esc(nPosts(g.posts))}</small><span>${esc(escrito(valor(g)))}</span>${regua(valor(g), valor(topHoras[0]) || 1, { tom: i ? 'gr-fraco' : 'gr-forte', altura: 12 })}</li>`).join('')}</ol></div></section>
+      <section class="card toda"><h2>Seguidores novos</h2><p class="an-sub">Por dia</p>
+        ${colunas(d.seguidores.map(s => ({ rotulo: s.dia.slice(8, 10) + '/' + s.dia.slice(5, 7), valor: s.novos, dica: fmt(s.novos) + ' novos seguidores' })), { titulo: 'Seguidores novos por dia', altura: 130, rotulosX: 'alguns', vazio: 'A série começa na primeira coleta.' })}</section>
+      <section class="card toda"><h2>Público</h2><p class="an-sub">Seguidores da conta</p>
+        ${idade.length || cidades.length ? `<div class="an-publico">${idade.length ? `<div><h3>Idade</h3>${colunas(pessoas(idade), { titulo: 'Seguidores por idade', altura: 180, rotulosX: 'todos' })}</div>` : ''}
+          ${cidades.length ? `<div><h3>Cidade</h3>${barras(pessoas(cidades), { titulo: 'Seguidores por cidade' })}</div>` : ''}</div>`
+        : UI.vazio({ titulo: 'Público só a partir de 100 seguidores.' })}</section>
     </div>
-    <section class="card an-melhores"><h3>Os melhores posts do período</h3><p class="small muted">Pelas interações</p>
+    <section class="card an-melhores"><h2>Melhores posts</h2>
       <ol>${d.melhores.map(p => `<li>${p.miniatura ? `<img src="${esc(p.miniatura)}" alt="" loading="lazy">` : `<span class="an-sem">${ic('imagem')}</span>`}
         <span class="tx"><a href="${esc(p.link || '#/publicados')}" target="_blank" rel="noopener">${esc((p.legenda || 'Sem legenda').slice(0, 90))}</a>
-        <span class="small muted">${esc(p.publicado_em ? fmtD(p.publicado_em) : '')}${p.pilar ? ', ' + esc(nomePilar(p.pilar)) : ''}</span></span>
-        <span class="num"><b>${esc(fmt(p.interacoes))}</b> interações<br><span class="small muted">${esc(fmt(p.alcance))} de alcance</span></span></li>`).join('')}</ol></section>`;
+        <small>${esc(p.publicado_em ? fmtD(p.publicado_em) : '')}${p.pilar ? ', ' + esc(nomePilar(p.pilar)) : ''}</small></span>
+        <span class="num"><span><b>${esc(fmt(p.interacoes))}</b> interações, ${esc(fmt(p.alcance))} de alcance</span>${regua(p.interacoes, mxPost, { tom: p.interacoes === mxPost ? 'gr-forte' : 'gr-fraco' })}</span></li>`).join('')}</ol></section>`;
 }
 
 export function anDias(n: number): void { anM.dias = n; telaAnalytics(); }

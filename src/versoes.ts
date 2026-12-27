@@ -7,6 +7,14 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.9.0', data: 'dezembro de 2026', titulo: 'A interface do SOMA e os gráficos em barrinhas', itens: [
+    'Menu, busca, conta, janelas e avisos iguais aos do SOMA, em tema claro e escuro.',
+    'Início: o caminho das peças da ideia à conta, com um traço por peça. O que venceu e o que espera a sua aprovação aparecem em outra cor.',
+    'Início, Analytics, Publicados e Prévia do feed: cada número com o gráfico ao lado e a tabela em <b>Ver os números</b>.',
+    'Quadro: quantas peças vencem, esperam e estão sem data, e um traço por cartão na cor do pilar.',
+    'Zoom com os dedos liberado no celular, texto de 12 px para cima e o nome da tela na aba do navegador.',
+    'As peças do criador saem iguais às da 1.6.0. Nada muda no banco.'
+  ] },
   { versao: '1.6.0', data: 'dezembro de 2026', titulo: 'O kit para montar vídeos', itens: [
     'Nas publicações de Reels e de vídeo, o painel <b>O kit para montar o vídeo</b>: o roteiro (um take por linha, “título — fala”), as barras de nome, os vídeos e a trilha escolhidos no banco, a orientação e o tema.',
     '<b>Baixar o kit</b>: um ZIP com a capa, a cartela de cada take, as barras de nome em PNG transparente, a tela de encerramento, o sting da marca na orientação certa, os vídeos e a trilha do banco, a legenda em <code>.srt</code> (o tempo estimado pela fala), o roteiro, os créditos e as licenças, e um LEIAME com a ordem de montagem.',

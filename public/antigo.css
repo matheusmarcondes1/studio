@@ -1,0 +1,7 @@
+/* O sistema de design de antes, abaixo da biblioteca: o que ela já dá, vale; o resto segue como estava.
+   Tire uma linha quando nenhuma tela usar mais a folha, e o arquivo quando acabarem. */
+@layer base,antigo,tokens,blocos,padroes,casca,telas,utilidades;
+@import url('/ds/tokens.css') layer(antigo);
+@import url('/ds/neuro.css') layer(antigo);
+@import url('/ds/casca.css') layer(antigo);
+@import url('/ds/select.css') layer(antigo);

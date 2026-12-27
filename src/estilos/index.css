@@ -1,0 +1,5 @@
+/* a biblioteca manda; o que veio do SOMA fica embaixo dela e o que é do Studio, em cima */
+@layer base, antigo, tokens, blocos, padroes, casca, telas, utilidades;
+@import './soma-base.css' layer(antigo);
+@import './studio.css' layer(telas);
+@import './graficos.css' layer(telas);

@@ -43,7 +43,7 @@ async function abrir({ vp = { width:1440, height:960 }, hash = '#/', stub = stub
   await p.route('**/img.youtube.com/**', r => r.abort());
   await p.addInitScript(() => { try { localStorage.setItem('nd.menu', 'aberto'); localStorage.removeItem('nd.studio.rascunho'); } catch(e){} });
   await p.goto(BASE + mapear(hash), { waitUntil:'domcontentloaded' });
-  await p.waitForSelector(stub === stubFora ? '#v-aviso:not([hidden])' : '#hd:not([hidden])');
+  await (stub === stubFora ? p.waitForSelector('#v-aviso:not([hidden])') : p.waitForSelector('#hd:not([hidden])', { state:'attached' }));
   await p.waitForTimeout(1000);
   return { ctx, p, erros };
 }

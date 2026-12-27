@@ -67,11 +67,8 @@ const $ = s => document.querySelector(s);
 const esc = v => v == null ? '' : String(v).replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-function toast(msg, err, acao){ const t=document.createElement('div'); t.className='toast'+(err?' err':'');
-  const tx=document.createElement('span'); tx.textContent=msg; t.appendChild(tx);
-  if (acao){ const b=document.createElement('button'); b.type='button'; b.className='toast-acao'; b.textContent=acao.rotulo;
-    b.onclick=()=>{ t.remove(); acao.fn(); }; t.appendChild(b); }
-  $('#toast').appendChild(t); setTimeout(()=>t.remove(), acao ? 8000 : 5200); }
+/* o recado que passa é da biblioteca: aparece por cima até de uma janela aberta */
+function toast(msg, err, acao){ NRO.recado(msg, { erro: err, acao }); }
 
 function hojeISO(){ const d=new Date();
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
@@ -244,7 +241,7 @@ function navNivel2(itens, atual, rotulo){
    - código do objeto: Tag em Plex Mono na linha de meta;
    - ações: no máximo um .btn.solid na tela; no celular as outras vão
      para "Mais". */
-function cabecalho({ espaco, titulo, h1Attrs, voltar, trilha, codigo, meta, lead, acoes, secoes } = {}){
+function cabecalho({ espaco, titulo, info, h1Attrs, voltar, trilha, codigo, meta, lead, acoes, secoes } = {}){
   const topo = trilha?.length
     ? `<nav class="trilha" aria-label="Trilha">${trilha.map(([l, h]) => h ? `<a href="${h}">${esc(l)}</a>` : `<span aria-current="page">${esc(l)}</span>`).join('')}</nav>`
     : voltar ? `<a class="cab-voltar" href="${voltar[1]}" data-voltar><span class="s" aria-hidden="true">←</span>${esc(voltar[0])}</a>` : '';
@@ -252,7 +249,7 @@ function cabecalho({ espaco, titulo, h1Attrs, voltar, trilha, codigo, meta, lead
   const acs = lista.length ? `<div class="cab-acoes">${lista.join('')}</div>` : '';
   const linhaMeta = [codigo ? `<span class="cab-cod">${esc(codigo)}</span>` : '', ...[].concat(meta || [])].filter(Boolean);
   return `<header class="cab">${topo}${espaco ? `<span class="eyebrow">${esc(espaco)}</span>` : ''}
-    <div class="cab-linha"><h1${h1Attrs ? ' ' + h1Attrs : ''}>${esc(titulo || '')}</h1>${acs}</div>
+    <div class="cab-linha">${info ? '<div class="n-tit">' : ''}<h1${h1Attrs ? ' ' + h1Attrs : ''}>${esc(titulo || '')}</h1>${info ? UI.info(info, titulo) + '</div>' : ''}${acs}</div>
     ${linhaMeta.length ? `<div class="cab-meta">${linhaMeta.join('')}</div>` : ''}
     ${lead ? `<p class="cab-lead">${lead}</p>` : ''}</header>${secoes || ''}`;
 }
@@ -585,29 +582,28 @@ function pontuar(alvo, q){
 function abreModal(html, tamanho, persistente){
   const m = $('#modal');
   m.innerHTML = html;
-  m.classList.toggle('largo',  tamanho === true || tamanho === 'largo');
-  m.classList.toggle('imenso', tamanho === 'imenso');
+  m.classList.toggle('larga', tamanho === true || tamanho === 'largo');
+  m.classList.toggle('imensa', tamanho === 'imenso');
   m.dataset.persistente = persistente ? '1' : '';
-  m.classList.add('open'); $('#veil').classList.add('open'); m.scrollTop = 0;
+  const t = m.querySelector('h1,h2,h3'); if (t){ t.id ||= 'modal-t'; m.setAttribute('aria-labelledby', t.id); } else m.removeAttribute('aria-labelledby');
+  m.classList.add('open'); if (!m.open) m.showModal(); NRO.focoNaJanela?.(m); m.scrollTop = 0;
 }
-function fechaModal(){
-  const m = $('#modal');
-  m.classList.remove('open'); m.dataset.persistente = '';
-  $('#veil').classList.remove('open');
-}
+function fechaModal(){ const m = $('#modal'); if (m.open) m.close(); m.classList.remove('open'); m.dataset.persistente = ''; }
 /* Clicar fora fecha — menos quando o modal guarda trabalho digitado. Aí
    avisa, em vez de ignorar em silêncio: ignorar sem dizer nada parece
    defeito. */
 function fecharPeloVeu(){
-  if ($('#modal')?.dataset.persistente){
-    toast('Use Cancelar para fechar sem salvar.');
-    return;
-  }
+  if ($('#modal').dataset.persistente) return toast('Use Cancelar para fechar sem salvar.');
   fechaModal();
 }
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && $('#modal')?.classList.contains('open')) fecharPeloVeu();
-});
+(() => {
+  const m = $('#modal'); if (!m) return; let baixou = false;
+  const fora = e => { const r = m.getBoundingClientRect(); return e.target === m && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  m.addEventListener('pointerdown', e => { baixou = fora(e); });
+  m.addEventListener('click', e => { if (baixou && fora(e)) fecharPeloVeu(); });
+  m.addEventListener('cancel', e => { e.preventDefault(); fecharPeloVeu(); });
+  m.addEventListener('close', () => m.classList.remove('open'));
+})();
 
 /* ============================================================
    INÍCIO

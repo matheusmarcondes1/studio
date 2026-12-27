@@ -34,7 +34,10 @@ Os testes de navegador geram um build à parte (`vite build --mode teste`, em
 | `src/telas/` | As telas novas, em TypeScript (o início, publicados, analytics, feed, integrações, o banco de imagens, a revisão, editar fora) |
 | `src/exportar/` | O SVG de cada lâmina (um contexto que imita o do canvas), o pacote para editar e o kit de vídeo |
 | `src/instagram/` | A conversa com a Edge Function e o JPEG de publicação |
-| `src/estilos/` | `soma-base.css` (as seções do `soma.css` de que o Studio precisa) e `studio.css` (o estilo novo) |
+| `src/graficos/` | Os gráficos em barrinhas das telas, com dica, teclado e tabela dos números |
+| `src/estilos/` | `index.css` põe cada folha na sua camada: `soma-base.css` (o que veio do SOMA), `studio.css` e `graficos.css` |
+| `public/ui/` | A biblioteca NRO UI, copiada do brand (`brand/scripts/distribuir-biblioteca.mjs`). Não edite aqui |
+| `public/antigo.css`, `public/tema.js` | O design system de antes, na camada `antigo`, e o tema escolhido antes da primeira pintura |
 | `public/ds/` | O design system, copiado do brand (`brand/scripts/distribuir.mjs`). Não edite aqui |
 | `public/marcas/` | As logos que o criador desenha no canvas |
 | `db/` | As migrações do Studio (`studio-<versão>_<assunto>.sql`), aplicadas no mesmo banco e registradas em `public.migracoes` |

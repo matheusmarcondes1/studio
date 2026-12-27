@@ -36,7 +36,7 @@ async function abrir({ vp = { width:1440, height:960 }, hash = '#/' } = {}){
   await p.route('**/raw.githubusercontent.com/**', r => r.abort());
   await p.addInitScript(() => { try { localStorage.setItem('nd.menu', 'aberto'); } catch(e){} });
   await p.goto(BASE + mapear(hash), { waitUntil:'domcontentloaded' });
-  await p.waitForSelector('#hd:not([hidden])');
+  await p.waitForSelector('#hd:not([hidden])', { state:'attached' });
   await p.waitForTimeout(1000);
   return { ctx, p, erros };
 }
