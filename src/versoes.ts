@@ -7,6 +7,14 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.10.0', data: 'dezembro de 2026', titulo: 'Satisfação e tendência nos indicadores', itens: [
+    'Início, Interações, Analytics e Calendário: um <b>rosto</b> ao lado de cada indicador, verde quando ele alcança a meta e vermelho quando fica abaixo. A seta mostra se subiu ou caiu desde o período anterior.',
+    'A <b>meta</b> é a mediana dos períodos do mesmo tamanho nos últimos 12 meses. O último post se compara com os outros no mesmo tempo no ar. Com menos de dois períodos de histórico, o rosto fica neutro.',
+    'Clique no rosto para ver a <b>análise</b>: o valor contra a meta, a série inteira, as outras bases (90 dias, período anterior, um ano antes e o melhor período) e os posts que mais pesaram.',
+    'Dois indicadores novos: <b>No prazo</b>, o que saiu no dia marcado ou até 2 horas da hora marcada, e <b>Posts por semana</b>. Os dois funcionam sem conta do Instagram.',
+    'A leitura diária do Instagram passa a buscar os dias e os posts antigos que a Meta ainda guarda: até 90 dias da conta e 2 anos de posts.',
+    'Precisa da migração <code>db/studio-1.10.0_tendencias.sql</code> e da Edge Function <code>studio-instagram</code> atualizada.'
+  ] },
   { versao: '1.9.0', data: 'dezembro de 2026', titulo: 'Interface do SOMA e gráficos em barrinhas', itens: [
     'Menu, busca, conta, janelas e avisos iguais aos do SOMA, em tema claro e escuro.',
     'Início: o caminho das peças da ideia à conta, com um traço por peça. O que venceu e o que espera a sua aprovação aparecem em outra cor.',
