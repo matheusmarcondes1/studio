@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   baseGraph, metricasDaMidia, lerTotais, lerSeguiram, lerSerieSeguidores, lerPublico, METRICAS_CONTA,
   diaNoFuso, somarDias, inicioDoDia, escolherMidias, classificarErro, conferirParaPublicar, colaboradoresDe,
-  configurar, servir, metricasRecusadas
+  configurar, servir, metricasRecusadas, diasDoPassado, periodosDoDia, diaVazio, PASSADO
 } from '../../supabase/functions/studio-instagram/index.ts';
 
 describe('a lógica', () => {
@@ -53,6 +53,26 @@ describe('a lógica', () => {
     expect(escolherMidias(midias, agora, 'diario').map(m => m.id)).toEqual(['a', 'b', 'c', 'd']);
     expect(escolherMidias(midias, agora, 'tudo')).toHaveLength(5);
   });
+  it('os dias do passado: primeiro os buracos, depois os de antes do primeiro lido', () => {
+    const lidos = ['2026-11-30', '2026-11-29', '2026-11-26', '2026-11-25'];
+    expect(diasDoPassado(lidos, '2026-11-30', null, false, 5)).toEqual({ buracos: ['2026-11-28', '2026-11-27'], antigos: ['2026-11-24', '2026-11-23', '2026-11-22'] });
+    expect(diasDoPassado(lidos, '2026-11-30', '2026-11-10', false, 3).antigos).toEqual(['2026-11-09']);   /* continua de onde parou */
+    expect(diasDoPassado(lidos, '2026-11-30', '2026-11-10', true, 5).antigos).toEqual([]);                 /* a Meta já parou de responder */
+    expect(diasDoPassado(['2026-11-30', '2024-12-02'], '2026-11-30', null, false, 999).antigos).toEqual(['2024-12-01', '2024-11-30']);   /* não passa de 2 anos */
+    expect(diasDoPassado([], '2026-11-30', null, false)).toEqual({ buracos: [], antigos: [] });
+  });
+  it('os totais de uma janela antiga, só quando ela cabe inteira nos 90 dias', () => {
+    expect(periodosDoDia('2026-10-31', '2026-11-30')).toEqual([7, 14, 30]);
+    expect(periodosDoDia('2026-09-20', '2026-11-30')).toEqual([7, 14]);
+    expect(periodosDoDia('2026-09-08', '2026-11-30')).toEqual([7]);
+    expect(periodosDoDia('2026-09-07', '2026-11-30')).toEqual([]);
+  });
+  it('um dia vazio: sem resposta, ou tudo zero passados os 90 dias', () => {
+    expect(diaVazio({ alcance: null }, '2026-11-20', '2026-11-30')).toBe(true);
+    expect(diaVazio({ alcance: 0, curtidas: 0 }, '2026-11-20', '2026-11-30')).toBe(false);
+    expect(diaVazio({ alcance: 0, curtidas: 0 }, '2026-08-20', '2026-11-30')).toBe(true);
+    expect(diaVazio({ alcance: 3, curtidas: 0 }, '2026-08-20', '2026-11-30')).toBe(false);
+  });
   it('o que cada erro da Meta quer dizer', () => {
     expect(classificarErro({ error: { code: 190, message: 'Error validating access token' } }).tipo).toBe('token');
     expect(classificarErro({ error: { code: 4, message: 'Application request limit reached' } }).tipo).toBe('limite');
@@ -98,7 +118,9 @@ describe('as regras do Instagram para publicar', () => {
 
 /* ---------------- a função inteira, de mentira ---------------- */
 type Linha = Record<string, unknown>;
-interface Mundo { tabelas: Record<string, Linha[]>; vault: Record<string, string | null>; chamadasGraph: string[]; tokenGraph: string; falhaGraph?: { code: number; message: string } }
+interface Mundo { tabelas: Record<string, Linha[]>; vault: Record<string, string | null>; chamadasGraph: string[]; tokenGraph: string; falhaGraph?: { code: number; message: string };
+  /* 1.10.0: até que dia a conta responde, quando a Meta pede uma pausa e os posts de antes */
+  passado?: { ate: string; pausaEm?: number; pedidos: string[]; posts: { id: string; quando: string }[] } }
 let M: Mundo;
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
 const AGORA = new Date('2026-12-01T12:00:00Z');
@@ -120,6 +142,11 @@ async function falso(entrada: RequestInfo | URL, init: RequestInit = {}): Promis
     if (token !== M.tokenGraph) return json({ error: { code: 190, message: 'Invalid OAuth access token' } }, 400);
     const p = url.pathname.replace(/^\/v[\d.]+\//, '');
     if (p === 'me') return json({ user_id: '1784', username: 'neurodynamics.dev', name: 'NeuroDynamics', followers_count: 1240, media_count: 87 });
+    if (p === '1784/media' && url.searchParams.get('until')) {
+      const ate = Number(url.searchParams.get('until')) * 1000;
+      return json({ data: (M.passado?.posts ?? []).filter(x => Date.parse(x.quando) <= ate).slice(0, Number(url.searchParams.get('limit')))
+        .map(x => ({ id: x.id, media_type: 'IMAGE', media_product_type: 'FEED', timestamp: x.quando })) });
+    }
     if (p === '1784/media') {
       if (!url.searchParams.get('after')) return json({ data: [
         { id: 'm1', media_type: 'CAROUSEL_ALBUM', media_product_type: 'FEED', permalink: 'https://www.instagram.com/p/AAA1/', timestamp: horasAtras(10), like_count: 30, children: { data: [{}, {}] } },
@@ -133,12 +160,19 @@ async function falso(entrada: RequestInfo | URL, init: RequestInit = {}): Promis
       /* profile_views não existe mais: a Meta recusa a lista que a tem */
       if (m.split(',').includes('profile_views')) return json({ error: { code: 100, message: '(#100) metric[10] must be one of the following values: reach, ...' } }, 400);
       if (m === 'follower_count') return json({ data: [{ name: 'follower_count', values: [{ value: 7, end_time: '2026-12-01T08:00:00+0000' }] }] });
+      if (m === 'follows_and_unfollows' && M.passado && Number(url.searchParams.get('since')) * 1000 < Date.parse(M.passado.ate)) return json({ data: [] });
       if (m === 'follows_and_unfollows') return json({ data: [{ name: m, total_value: { breakdowns: [{ results: [{ dimension_values: ['FOLLOWER'], value: 5 }, { dimension_values: ['NON_FOLLOWER'], value: 1 }] }] } }] });
       if (m === 'follower_demographics') return json({ data: [{ name: m, total_value: { breakdowns: [{ results: [{ dimension_values: ['25-34'], value: 400 }] }] } }] });
       const dias = (Number(url.searchParams.get('until')) - Number(url.searchParams.get('since'))) / 86400;
+      if (M.passado && dias === 1) {
+        const dia = new Date(Number(url.searchParams.get('since')) * 1000).toISOString().slice(0, 10);
+        if (!M.passado.pedidos.includes(dia)) M.passado.pedidos.push(dia);
+        if (M.passado.pausaEm && M.passado.pedidos.length > M.passado.pausaEm) return json({ error: { code: 4, message: 'Application request limit reached' } }, 400);
+        if (dia < M.passado.ate) return json({ data: [] });
+      }
       return json({ data: m.split(',').map(n => ({ name: n, total_value: { value: Math.round(100 * dias) } })) });
     }
-    if (/^(m1|m2|m3|s1)\/insights$/.test(p)) return json({ data: (url.searchParams.get('metric') || '').split(',').map(n => ({ name: n, values: [{ value: 50 }] })) });
+    if (/^(m1|m2|m3|s1|v\d+)\/insights$/.test(p)) return json({ data: (url.searchParams.get('metric') || '').split(',').map(n => ({ name: n, values: [{ value: 50 }] })) });
     if (p === '1784/content_publishing_limit') return json({ data: [{ quota_usage: 2, config: { quota_total: 50 } }] });
     if (url.pathname === '/refresh_access_token') return json({ access_token: 'IGAA-renovado-0123456789', expires_in: 5184000 });
     return json({ error: { code: 803, message: 'nada em ' + p } }, 404);
@@ -247,6 +281,57 @@ describe('a função, com a Meta e o banco de mentira', () => {
     expect(r).toMatchObject({ status: 'ok', dias: 0, metricas: 2 });
     expect(M.tabelas.studio_ig_midia_metricas.map(x => x.media_id).sort()).toEqual(['m1', 's1']);
     expect(M.tabelas.studio_ig_conta_dia).toBeUndefined();
+  });
+
+  describe('o passado (1.10.0)', () => {
+    const dias = () => M.tabelas.studio_ig_conta_dia.map(d => String(d.dia)).sort();
+    const uma = async (escopo = 'diario', cab: Record<string, string> = relogio) => (await pedir({ acao: 'sincronizar', escopo }, cab)).json();
+    beforeEach(async () => {
+      await pedir({ acao: 'conectar', token: M.tokenGraph }, comoAna);
+      M.passado = { ate: '2026-10-22', pedidos: [], posts: Array.from({ length: 53 }, (_, k) => ({ id: 'v' + k, quando: new Date(AGORA.getTime() - (60 + k * 3) * 86400e3).toISOString().replace('.000Z', '+0000') })) };
+      M.tabelas.studio_ig_conta_dia = Array.from({ length: 30 }, (_, k) => ({ dia: somarDias('2026-11-30', -k), alcance: 1 }));
+      M.tabelas.studio_ig_midias = [{ media_id: 'm3', publicado_em: new Date(AGORA.getTime() - 50 * 86400e3).toISOString() }];
+    });
+    it('sem a migração 1.10.0, a coleta é a de antes', async () => {
+      expect(await uma()).toEqual({ status: 'ok', dias: 2, periodos: 3, posts: 4, metricas: 3, publico: 0 });
+      expect(dias()).toHaveLength(30);
+    });
+    it('vai para trás até a Meta parar de responder, e não pede de novo', async () => {
+      Object.assign(M.tabelas.studio_integracoes[0], { historico_desde: null, historico_fim: null, historico_posts_desde: null, historico_posts_fim: null });
+      const r = await uma();
+      expect(r).toMatchObject({ status: 'ok', passado: 'acabou', dias_antigos: 10, posts_antigos: 50 });
+      expect(dias()[0]).toBe('2026-10-22'); expect(dias()).toHaveLength(40);
+      expect(M.tabelas.studio_ig_conta_dia.find(d => d.dia === '2026-10-25')).toMatchObject({ alcance: 100, seguidores_novos: 5, deixaram_de_seguir: 1 });
+      expect(M.tabelas.studio_ig_conta_periodos.find(d => d.ate === '2026-10-25' && d.dias === 30)).toMatchObject({ alcance: 3000 });
+      expect(M.tabelas.studio_integracoes[0]).toMatchObject({ historico_desde: '2026-10-22', historico_fim: AGORA.toISOString(), historico_posts_fim: null });
+      expect(M.tabelas.studio_ig_midia_metricas.filter(x => String(x.media_id).startsWith('v'))).toHaveLength(50);
+      M.passado!.pedidos = [];
+      expect(await uma()).toMatchObject({ dias_antigos: 0, posts_antigos: 3 });
+      expect(M.passado!.pedidos).toEqual(['2026-11-30', '2026-11-29']);   /* só o dia de sempre */
+      expect(M.tabelas.studio_integracoes[0].historico_posts_fim).toBe(AGORA.toISOString());
+      expect(await uma()).not.toHaveProperty('posts_antigos');
+    });
+    it('o limite da Meta interrompe, o que veio fica, e a coleta seguinte continua dali', async () => {
+      Object.assign(M.tabelas.studio_integracoes[0], { historico_desde: null, historico_fim: null, historico_posts_desde: null, historico_posts_fim: null });
+      M.passado!.pausaEm = 7;   /* 2 do dia de sempre e 5 do passado */
+      expect(await uma()).toMatchObject({ status: 'ok', passado: 'limite', dias_antigos: 5 });
+      expect(M.tabelas.studio_integracoes[0]).toMatchObject({ historico_desde: '2026-10-27', historico_fim: null, historico_posts_desde: null });
+      expect(M.tabelas.studio_integracoes[0].ultimo_erro ?? null).toBeNull();
+      M.passado!.pausaEm = undefined; M.passado!.pedidos = [];
+      await uma();
+      expect(M.passado!.pedidos[2]).toBe('2026-10-26'); expect(dias()[0]).toBe('2026-10-22');
+    });
+    it('um dia em que a coleta não rodou é pedido primeiro', async () => {
+      Object.assign(M.tabelas.studio_integracoes[0], { historico_desde: null, historico_fim: AGORA.toISOString(), historico_posts_desde: null, historico_posts_fim: AGORA.toISOString() });
+      M.tabelas.studio_ig_conta_dia = M.tabelas.studio_ig_conta_dia.filter(d => d.dia !== '2026-11-20');
+      expect(await uma()).toMatchObject({ dias_antigos: 1 });
+      expect(M.passado!.pedidos[2]).toBe('2026-11-20'); expect(dias()).toHaveLength(30);
+    });
+    it('quem aperta Atualizar não espera o passado', async () => {
+      Object.assign(M.tabelas.studio_integracoes[0], { historico_desde: null, historico_fim: null, historico_posts_desde: null, historico_posts_fim: null });
+      expect(await uma('diario', comoAna)).not.toHaveProperty('dias_antigos');
+    });
+    it('o lote é o que a documentação diz: 90 dias da conta, 2 anos dos posts', () => { expect(PASSADO).toMatchObject({ guardaConta: 90, limite: 730 }); });
   });
 
   it('o token que venceu: o erro fica anotado, e o painel avisa', async () => {
