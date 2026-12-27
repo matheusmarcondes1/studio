@@ -22,7 +22,7 @@ const SETA = { sobe: 'M3 11 11 3M5 3h6v6', desce: 'M3 3l8 8M11 5v6H5', igual: 'M
 const NOME: Record<Situacao, string> = { bom: 'na meta', ruim: 'abaixo da meta', sem: 'sem histórico para comparar' }, PARA = { sobe: 'subindo', desce: 'caindo', igual: 'estável' };
 const desenho = (s: Situacao) => `<svg class="rosto-cara" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8.8 8.6v1.8M15.2 8.6v1.8"/><path d="${BOCA[s]}"/></svg>`;
 const seta = (a: Avaliacao) => a.seta ? `<svg class="rosto-seta" viewBox="0 0 14 14" aria-hidden="true"><path d="${SETA[a.seta]}"/></svg>` : '';
-export function dizer(i: Indicador, a: Avaliacao): string {
+function dizer(i: Indicador, a: Avaliacao): string {
   if (a.valor == null) return `${i.nome}: sem leitura no período`;
   return `${i.nome}: ${escrever(a.valor, i.un)}, ${NOME[a.situacao]}${a.base ? `, que é ${escrever(a.base.valor, i.un)}` : ''}${a.seta ? `, ${PARA[a.seta]}` : ''}`;
 }
@@ -43,9 +43,9 @@ function serie(i: Indicador, a: Avaliacao): string {
 /** a linha inteira é o botão: o rosto, o nome, o número, a meta e a série */
 export function linhaDeMeta(id: string, i: Indicador, c: Contexto = {}): string {
   abertos.set(id, { i, c }); const a = avaliar(i);
-  return `<li><button type="button" class="mt-linha" id="mt-${esc(id)}" aria-haspopup="dialog" aria-label="${esc(dizer(i, a))}. Ver análise" onclick="mtAbrir('${esc(id)}')"><span class="rosto ${a.situacao}">${desenho(a.situacao)}${seta(a)}</span>
+  return `<li><button type="button" class="mt-linha" id="mt-${esc(id)}" aria-haspopup="dialog" onclick="mtAbrir('${esc(id)}')"><span class="rosto ${a.situacao}">${desenho(a.situacao)}${seta(a)}</span>
     <span class="mt-nome">${esc(i.medida === 'ritmo' ? 'Curtidas por minuto' : i.nome)}</span><b>${esc(escrever(a.valor, i.un))}</b><small>${a.base ? `meta ${esc(escrever(a.base.valor, i.un))}` : a.valor == null ? 'sem leitura' : 'sem histórico'}</small>
-    ${serie(i, a)}</button></li>`;
+    ${serie(i, a)}<span class="sr">${a.base ? `, ${NOME[a.situacao]}` : ''}${a.seta ? `, ${PARA[a.seta]}` : ''}. Ver análise</span></button></li>`;
 }
 /** a marca da meta nas réguas da tela. A meta feita da soma dos dias não se põe ao lado do total da Meta */
 export const marcaDaMeta = (i: Indicador | null | undefined): number | null => { const a = avaliar(i); return i && i.conta !== 'soma' && a.base ? a.base.valor : null; };
@@ -60,7 +60,7 @@ function topo(i: Indicador, a: Avaliacao): string {
   const d = b ? distancia(a.valor, b.valor, i.un) : '', alvo = b?.chave === 'historico' ? 'meta' : 'base';
   return `<div class="mt-topo"><span class="rosto grande ${a.situacao}">${desenho(a.situacao)}</span>
       <p class="ig-num"><b class="ig-valor">${esc(escrever(a.valor, i.un))}</b><span class="ig-sub">${b ? `<b>${d === 'igual' ? `igual à ${alvo}` : `${esc(d)} da ${alvo}`}</b>, ${esc(escrever(b.valor, i.un))}<br>${esc(b.nome)}`
-        : i.antes.length ? `sem meta: há ${esc(contar(i.antes.length, i))} de histórico, e a mediana pede 2` : 'sem histórico para comparar'}</span></p></div>
+        : i.antes.length ? `sem meta: histórico de ${esc(contar(i.antes.length, i))}, e o mínimo é 2` : 'sem histórico para comparar'}</span></p></div>
     ${b && b.valor > 0 ? regua(Math.max(0, a.valor), cheio(i) || Math.max(a.valor, b.valor) * 1.1, { meta: b.valor, tom: cor[a.situacao], altura: 18, rotulo: `${escrever(a.valor, i.un)}, a ${alvo} é ${escrever(b.valor, i.un)}` }) : ''}`;
 }
 function historico(i: Indicador, a: Avaliacao): string {

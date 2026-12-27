@@ -101,6 +101,9 @@
 
 /* ---------- o início ---------- */
 .ig-painel{display:grid;gap:var(--vao);grid-template-columns:minmax(0,1fr);container-type:inline-size}
+/* enquanto carrega, o lugar do que vem: a frase de duas linhas no celular e o painel até o fim da tela */
+.ig-painel[aria-busy]{min-height:100vh;align-content:start}
+@media (max-width:640px){#ig-lead{display:block;min-height:2lh}}
 .ig-cab{display:flex;align-items:center;gap:var(--e3);flex-wrap:wrap;margin-bottom:var(--e4)}
 .ig-cab h2{font-size:var(--t-4);font-weight:500;margin-right:auto}
 .ig-rot{margin:var(--e4) 0 6px;font-size:var(--t-menor);font-weight:450;color:var(--tinta-3)}
@@ -324,6 +327,7 @@ button.rosto:hover{background:var(--toque-2)}
 @container (max-width:460px){.mt-bases label{grid-template-columns:auto minmax(0,1fr) auto}.mt-bases em{grid-column:3;grid-row:2;font-size:var(--t-nota)}.mt-bases b{text-align:right;grid-column:3;grid-row:1}.mt-bases span{grid-row:1/3}.mt-bases input{grid-row:1/3}}
 .mt .gr-cols{column-gap:clamp(4px,1cqi,10px)}
 .mt-tarde{list-style:none;display:grid;gap:10px;font-size:var(--t-menor)}.mt-tarde a{color:var(--tinta)}.mt-tarde small{display:block;font-size:var(--t-nota);color:var(--tinta-3)}
+@media (pointer:coarse){.mt-tarde a{display:flex;align-items:center;min-height:44px}.mt-tarde{gap:4px}}
 .cal-prazo{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-menor);color:var(--tinta-2);white-space:nowrap}.cal-prazo b{font-weight:550;color:var(--tinta)}
 
 /* ---------- publicados ---------- */

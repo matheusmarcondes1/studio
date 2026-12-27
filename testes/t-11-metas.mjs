@@ -7,7 +7,7 @@ import { navegador, abrir, pronta, teste } from './ajuda.mjs';
 
 const n = s => Number(String(s).replace(/[^\d,−-]/g, '').replace('−', '-').replace(',', '.'));
 /* cada rosto da tela, pelo que o leitor de tela ouve */
-const rostos = p => p.$$eval('button[id^="mt-"]', l => l.map(b => { const f = b.matches('.rosto') ? b : b.querySelector('.rosto'), r = b.getBoundingClientRect(), t = b.getAttribute('aria-label');
+const rostos = p => p.$$eval('button[id^="mt-"]', l => l.map(b => { const f = b.matches('.rosto') ? b : b.querySelector('.rosto'), r = b.getBoundingClientRect(), s = q => b.querySelector(q)?.textContent, t = b.getAttribute('aria-label') || `${s('.mt-nome')}: ${s('b')}${s('.sr').replace(/^, (na meta|abaixo da meta)/, (_, x) => `, ${x}, que é ${s('small').replace('meta ', '')}`).replace(/^\./, `, ${s('small')}.`)}`;
   return { id: b.id.slice(3), nome: t, sit: ['bom', 'ruim', 'sem'].find(c => f.classList.contains(c)), seta: !!f.querySelector('.rosto-seta'), cor: getComputedStyle(f.querySelector('circle')).fill, boca: f.querySelectorAll('path')[1].getAttribute('d'), w: r.width, h: r.height }; }));
 /* a situação conferida nos números escritos: igual ou acima da meta é verde */
 const confere = r => { const m = r.nome.match(/: (.+?), (na meta|abaixo da meta), que é (.+?)(?:, (?:subindo|caindo|estável))?\. Ver análise$/); if (!m) return r.sit === 'sem' && /sem histórico|sem leitura/.test(r.nome); const ok = n(m[1]) > 0 && n(m[1]) >= n(m[3]); return ok === (r.sit === 'bom') && ok === (m[2] === 'na meta'); };
@@ -158,7 +158,7 @@ export default async function(){
     {
       /* ---- celular ---- */
       const { page: p } = await abrir(browser, '', {}, { viewport: { width: 390, height: 844 }, ctx: { hasTouch: true, isMobile: true } }); await pronta(p, '#mt-conta-alcance');
-      const l = await rostos(p); t.ok(l.every(r => r.w >= 44 && r.h >= 44), 'no toque, 44 px de área'); 
+      const l = await rostos(p); t.ok(l.every(r => r.w >= 44 && r.h >= 44), 'no toque, 44 px de área');
       const cruza = await p.$$eval('button.rosto', b => { const r = b.map(x => x.getBoundingClientRect()); return r.some((a, i) => r.some((c, j) => j > i && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1)); });
       t.ok(!cruza, 'sem uma área por cima da outra');
       t.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sem rolagem lateral');
