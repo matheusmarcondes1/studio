@@ -16,6 +16,7 @@ import { state, sb } from '../nucleo/estado';
 import { podeAprovarStudio, souAdmin, contarNoMenu } from '../nucleo/casca';
 import { lerPainel, lerArrancada, chamar, ErroStudio, type Painel, type Totais, type ArrancadaLida } from '../instagram/api';
 import { mediaPorMinuto, mediaAte, fmtRitmo } from '../instagram/interacoes';
+import { formatoDe, marcaComNome } from '../instagram/formatos';
 import { colunas, linha, regua, fmt, fmtPct, type Ponto } from '../graficos/graficos';
 
 const CHAVE_PERIODO = 'studio.periodo';
@@ -168,7 +169,7 @@ function tiles(p: Painel, arranque: ArrancadaLida | null): string {
       ${u ? `<div class="ig-ult">
           ${u.miniatura || u.media_url ? `<img src="${esc(u.miniatura || u.media_url || '')}" alt="" loading="lazy">` : `<span class="ig-ult-vazio">${ic('imagem')}</span>`}
           <div><p class="ig-leg">${esc((u.titulo_studio || u.legenda || 'Sem legenda').slice(0, 90))}</p>
-            <p class="ig-sub">${u.codigo ? `<a class="cab-cod" href="#/${esc(u.codigo)}">${esc(u.codigo)}</a> ` : ''}${esc(u.publicado_em ? fmtD(u.publicado_em) : '')}</p></div></div>
+            <p class="ig-sub">${u.codigo ? `<a class="cab-cod" href="#/${esc(u.codigo)}">${esc(u.codigo)}</a> ` : ''}${marcaComNome(formatoDe(u))}${u.publicado_em ? `, ${esc(fmtD(u.publicado_em))}` : ''}</p></div></div>
         ${txU != null ? `<div class="ig-taxa"><p class="ig-num"><b>${esc(fmtPct(txU))}</b><span class="ig-sub">de engajamento${tx != null ? `, a conta tem ${esc(fmtPct(tx))}` : ''}</span></p>${regua(txU, Math.max(teto, Math.ceil(txU / 5) * 5), { meta: tx, rotulo: `Engajamento do post: ${fmtPct(txU)}` })}</div>` : ''}
         ${ritmoDo(arranque, u.media_id)}
         <dl class="ig-mini"><div><dt>Alcance</dt><dd>${esc(fmt(u.alcance))}</dd></div><div><dt>Interações</dt><dd>${esc(fmt(u.interacoes))}</dd></div>

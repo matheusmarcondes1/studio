@@ -1,6 +1,6 @@
 /* 1.9.0: quando as pessoas interagem (#/interacoes). O mês (o raio na
-   medida dos pontos, o dia escolhido, os pesos), a semana hora a hora e
-   a semana típica, as curtidas por minuto das primeiras 12 horas, o CSV,
+   medida dos pontos, sem número; a cor do formato; os pesos), o relatório
+   de um dia, a semana hora a hora e a semana típica, as curtidas por minuto das primeiras 12 horas, o CSV,
    quem só entra no Studio, sem a migração, sem leitura e no celular. */
 import { readFileSync } from 'node:fs';
 import { navegador, abrir, pronta, teste } from './ajuda.mjs';
@@ -23,8 +23,9 @@ export default async function(){
       t.ok(await p.locator('#in-cal .icon-btn[aria-label="Próximo mês"]').isDisabled(), 'não há mês depois deste');
       await p.click('#in-cal .icon-btn[aria-label="Mês anterior"]');
       await p.waitForFunction(() => !document.querySelector('.gr-dia.futuro') && document.querySelectorAll('.gr-dia.hoje').length === 0);
-      const dias = await p.$$eval('.gr-dia', l => l.map(b => ({ v: Number(b.querySelector('b').textContent.replace('.', '')), r: Number(b.style.getPropertyValue('--r')), w: b.querySelector('.gr-dia-disco i')?.offsetWidth || 0, melhor: b.classList.contains('melhor') })));
+      const dias = await p.$$eval('.gr-dia', l => l.map(b => ({ v: Number(b.querySelector('.sr').textContent.match(/: ([\d.]+) ponto/)?.[1].replace('.', '') || 0), casa: b.innerText.replace(b.querySelector('.sr').innerText, '').trim(), n: b.querySelector('.gr-dia-n').textContent, r: Number(b.style.getPropertyValue('--r')), w: b.querySelector('.gr-dia-disco i')?.offsetWidth || 0, melhor: b.classList.contains('melhor') })));
       const mx = Math.max(...dias.map(d => d.v));
+      t.ok(dias.every(d => d.casa === d.n), 'na casa, só o número do dia e o círculo');
       t.ok(dias.filter(d => d.v / mx > .06).every(d => Math.abs(d.r - d.v / mx) < .01), 'o raio é proporcional aos pontos do dia');
       const [a, b] = dias.filter(d => d.v / mx > .2).sort((x, y) => y.v - x.v);
       t.ok(Math.abs(b.w / a.w - b.v / a.v) < .04, `e o círculo desenhado também (${b.w}/${a.w} px para ${b.v}/${a.v} pontos)`);
@@ -32,10 +33,14 @@ export default async function(){
       t.ok(dias.some(d => d.melhor && d.r === 1), 'o maior dia enche a casa');
       const saiu = await p.locator('.gr-dia-posts i').count();
       t.ok(saiu >= 7 && saiu <= 11, 'um traço por post que saiu: ' + saiu);
+      const cores = await p.$$eval('.gr-dia-posts i', l => [...new Set(l.map(i => i.className + ' ' + getComputedStyle(i).backgroundColor))]);
+      t.ok(cores.length >= 2 && new Set(cores.map(c => c.split(' ')[0])).size === cores.length && new Set(cores.map(c => c.replace(/^\S+ /, ''))).size === cores.length, 'uma cor por formato: ' + cores.map(c => c.split(' ')[0]).join(', '));
+      t.igual(await p.locator('#in-cal .fmt-legenda .fmt-nome').count(), cores.length, 'com a legenda dos que aparecem');
+      t.ok(/saiu: (imagem|carrossel|reels|story|vídeo|outro)/.test(await p.locator('.gr-dia:has(.gr-dia-posts i) .sr').first().textContent()), 'e o formato por escrito no leitor de tela');
 
       /* os pesos */
       const linhas = () => p.$$eval('.in-pesos tbody tr:not(.in-barra)', l => l.map(tr => [...tr.children].map(c => c.querySelector('input')?.value ?? c.textContent)));
-      const total = async () => n(await p.locator('#in-dia .ig-valor').textContent());
+      const total = async () => n(await p.locator('#in-res .ig-valor').textContent());
       let l = await linhas();
       t.igual(l.map(x => x[2]), ['1', '2', '3', '4'], 'os pesos: curtida 1, comentário 2, salvamento 3, compartilhamento 4');
       t.ok(l.every(x => n(x[1]) * n(x[2]) === n(x[3])), 'cada tipo vezes o seu peso');
@@ -57,12 +62,28 @@ export default async function(){
 
       /* o dia */
       await p.click('.gr-dia.melhor');
-      t.ok(/^[A-ZÇÁ][a-zçáé]+, \d+ de /.test(await p.locator('#in-dia h2').textContent()), 'escolher um dia abre o detalhe dele');
-      t.igual(await total(), n(await p.locator('.gr-dia[aria-pressed="true"] b').textContent()), 'com os pontos do dia');
+      const rel = p.locator('.in-rel'); await rel.locator('.rel').waitFor();
+      const doDia = async () => n((await p.locator('.gr-dia[aria-pressed="true"] .sr').textContent()).match(/: ([\d.]+) ponto/)[1]), diaRel = async () => (await rel.locator('h2').textContent()).match(/, (\d+) de/)[1];
+      t.ok(/^[A-ZÇÁ][a-zçáé]+, \d+ de /.test(await rel.locator('h2').textContent()), 'escolher um dia abre o relatório dele');
+      t.igual(n(await rel.locator('.ig-valor').textContent()), await doDia(), 'com os pontos do dia');
+      t.ok(/1º de \d+ dias em /.test(await rel.locator('.ig-num').textContent()), 'e a posição no mês');
+      t.igual((await rel.locator('.in-fatos dt').allTextContents()).slice(0, 2), ['Tamanho', 'Hora mais ativa'], 'o que se destaca, contra os 28 dias de antes');
+      t.igual(await rel.locator('h3').evaluateAll(l => l.map(h => h.firstChild.textContent)), ['No dia', 'Hora a hora', 'De onde veio', 'Tipo'], 'e o que houve, as horas, os posts e os tipos; sem os números da conta, a parte dela não aparece');
+      const partes = (await rel.locator('.rel-origem b').allTextContents()).map(x => parseFloat(x));
+      t.ok(partes[0] === Math.max(...partes) && Math.abs(partes.reduce((x, y) => x + y, 0) - 100) <= 3, `as partes de cada post somam o dia: ${partes.join(' + ')}`);
+      t.igual((await rel.locator('.rel-tipos b').allTextContents()).length, 4, 'os quatro tipos');
+      const antesDia = await diaRel();
+      await rel.locator('.n-folha-pe .btn').first().click(); await p.waitForFunction(d => !document.querySelector('.in-rel h2').textContent.includes(`, ${d} de`) && !document.querySelector('.in-rel [aria-busy]'), antesDia);
+      t.igual([Number(await diaRel()), await p.locator('.in-rel').count()], [Number(antesDia) - 1, 1], 'o dia anterior, na mesma folha');
+      await rel.locator('.n-folha-pe .btn').last().click(); await p.waitForFunction(d => document.querySelector('.in-rel h2').textContent.includes(`, ${d} de`), antesDia);
+      await p.keyboard.press('Escape'); await rel.waitFor({ state: 'detached' });
+      t.igual(await p.evaluate(() => document.activeElement.querySelector('.gr-dia-n')?.textContent), antesDia, 'fechar devolve o foco ao dia');
       await p.waitForFunction(() => document.querySelector('.gr-sem-dia.on'));
       t.igual((await p.locator('.gr-sem-dia.on').textContent()).split(' ')[1], await p.locator('.gr-dia[aria-pressed="true"] .gr-dia-n').textContent(), 'e a semana vai para a dele');
-      await p.click('button:has-text("Ver o mês")');
-      t.ok(await p.locator('.in-fortes li').count() === 5, 'de volta ao mês, os cinco dias mais fortes');
+      t.ok(await p.locator('.in-fortes li').count() === 5, 'ao lado, os cinco dias mais fortes');
+      await p.locator('.in-fortes button').nth(1).click(); await rel.locator('.rel').waitFor();
+      t.ok(/2º de/.test(await rel.locator('.ig-num').textContent()), 'que também abrem o relatório');
+      await p.keyboard.press('Escape'); await rel.waitFor({ state: 'detached' });
       await p.locator('.gr-dia').first().focus(); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowRight');
       t.igual(await p.evaluate(() => document.activeElement.querySelector('.gr-dia-n').textContent), '9', 'as setas andam pelo calendário: uma semana e um dia');
       t.ok(/pontos/.test(await p.locator('.gr-dica').textContent()), 'com a dica do dia');
@@ -82,7 +103,7 @@ export default async function(){
       t.ok(new Date(ini.at(-2)) - new Date(ini.at(-1)) === 7 * 86400e3, 'uma semana para trás');
       await p.click('button:has-text("Semana típica")'); await p.locator('#in-sem h2', { hasText: 'Semana típica' }).waitFor();
       t.igual((await rpcs(p, 'studio_ig_semana')).at(-1).p_semanas, 8, 'a semana típica: a média de oito');
-      t.ok(await p.locator('.gr-saiu.previsto').count() >= 2 && (await p.locator('.in-legenda').textContent()).includes('programado'), 'com o que sai nos próximos 7 dias');
+      t.ok(await p.locator('.gr-saiu.previsto').count() >= 2 && (await p.locator('#in-sem .fmt-legenda').textContent()).includes('Programado'), 'com o que sai nos próximos 7 dias');
 
       /* ---- as primeiras 12 horas ---- */
       const media = await p.locator('.in-ritmo .ig-valor').textContent();
@@ -92,6 +113,8 @@ export default async function(){
       t.ok((await p.locator('.in-posts li').first().textContent()).match(/em curso, 4\sh.*média em 4\sh/s), 'quem ainda não completou vem primeiro, contra a média no mesmo tempo');
       const ritmos = (await p.locator('.in-posts li .num b').allTextContents()).slice(1).map(n);
       t.igual(ritmos, [...ritmos].sort((x, y) => y - x), 'e os outros do mais rápido ao mais lento');
+      t.ok(await p.locator('.in-formatos li').count() >= 2, 'a média de cada formato');
+      t.ok((await p.locator('.in-posts li .fmt-nome').allTextContents()).every(x => /^(Imagem|Carrossel|Reels|Story|Vídeo)$/.test(x)), 'e o formato de cada post, por escrito');
       await p.click('.in-mais');
       t.ok(await p.locator('.in-posts li').count() > 15, 'ver todos');
       await p.click('#in-arr .seg button:has-text("30 dias")'); await p.waitForFunction(() => document.querySelectorAll('.in-posts li').length <= 6);
@@ -107,6 +130,12 @@ export default async function(){
       const { page: p } = await abrir(browser, 'interacoes', { conta: 'bruno' });
       await pronta(p, '.gr-mes');
       t.ok(await p.locator('.in-pesos input').count() === 0 && (await p.locator('.in-pesos tbody tr').first().textContent()).includes('1'), 'quem não gere o Studio lê os pesos, sem mudar');
+      const quando = new Date(Date.now() - 3 * 3600e3 - 4 * 86400e3).toISOString().slice(0, 10);
+      await p.evaluate(d => inDia(d), quando); await p.locator('.in-rel .rel').waitFor();
+      t.igual(await p.locator('.in-rel .rel-conta dt').allTextContents(), ['Alcance', 'Visualizações', 'Visitas ao perfil', 'Seguidores novos', 'Deixaram de seguir'], 'o relatório de um dia recente traz os números da conta');
+      t.ok(/(acima|abaixo) da média|na média/.test(await p.locator('.in-rel .rel-conta').textContent()), 'contra a média');
+      const noDia = await p.locator('.in-rel .in-lista').textContent();
+      t.ok(/Reels|Imagem|Carrossel/.test(noDia) && noDia.includes('curtidas por minuto') && noDia.includes('Confraternização do grupo') && noDia.includes('Agenda, 19h'), 'o post que saiu e o que havia na agenda da equipe');
       await p.context().close();
     }
     /* ---- sem a migração, e sem leitura ---- */
@@ -127,6 +156,8 @@ export default async function(){
       const { page: p } = await abrir(browser, 'interacoes', {}, { viewport: { width: 390, height: 844 } });
       await pronta(p, '.in-posts li');
       t.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390, 'no celular, nada passa da largura');
+      await p.click('.gr-dia.hoje'); await p.locator('.in-rel .rel').waitFor();
+      t.ok(await p.evaluate(() => { const f = document.querySelector('.in-rel'); return f.getBoundingClientRect().width >= 380 && f.querySelector('.n-folha-corpo').scrollWidth <= f.clientWidth; }), 'e o relatório do dia ocupa a tela');
       await p.context().close();
     }
   } finally { await browser.close(); }

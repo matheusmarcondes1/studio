@@ -118,9 +118,29 @@ do $$ declare r jsonb; p jsonb; begin
   perform ok(o_post(r, 'x1') is null and o_post(studio_ig_arrancada(730), 'x1') is not null, 'só os do período');
 end $$;
 
+insert into eventos (titulo, data, hora_inicio, status, visibilidade) values ('Visita aberta', '2026-03-10', '14:00', 'Confirmado', 'equipe'),
+  ('Conversa reservada', '2026-03-10', '15:00', 'Confirmado', 'convidados'), ('Desmarcada', '2026-03-10', '16:00', 'Cancelado', 'equipe');
+insert into calendario_itens (titulo, tipo, data_inicio, data_fim, registro) values ('Semana do cérebro', 'evento', '2026-03-09', '2026-03-15', null), ('Só meu', 'prazo', '2026-03-10', null, 23);
+insert into studio_ig_conta_dia (dia, alcance, seguidores_novos) values ('2026-03-08', 100, 4), ('2026-03-09', 300, 8) on conflict (dia) do update set alcance = excluded.alcance, seguidores_novos = excluded.seguidores_novos;
+do $$ declare r jsonb; p jsonb; begin
+  raise notice 'O dia, por inteiro';
+  perform eu(11); perform ok((studio_ig_dia('2026-03-10'))->>'status' = 'sem_permissao', 'quem não entra no Studio não lê');
+  perform eu(23); perform ok((studio_ig_dia(null))->>'campo' = 'dia', 'precisa do dia');
+  r := studio_ig_dia('2026-03-10');
+  perform ok((r->'total'->>'curtidas')::int = 720 and r->'total' = no_dia(studio_ig_mes('2026-03-01'), '2026-03-10'), 'o total é o mesmo do calendário');
+  select x into p from jsonb_array_elements(r->'origem') x where x->>'media_id' = 'x1';
+  perform ok((p->>'curtidas')::int = 720 and (p->>'comentarios')::int = 10 and p->>'titulo' = 'Uma terça de março', 'quanto cada post rendeu nele');
+  perform ok((select sum((x->>'curtidas')::numeric) from jsonb_array_elements(r->'horas') x) = 720 and (r->'horas'->0->>'hora')::int = 12, 'as horas, a partir da publicação');
+  perform ok(jsonb_array_length(r->'posts') = 1 and r->'posts'->0->>'media_id' = 'x1', 'o que saiu no dia');
+  perform ok((r->'conta_media'->>'alcance')::numeric = 200 and (r->'conta_media'->>'seguidores_novos')::numeric = 6, 'a conta, contra a média dos dias de antes');
+  perform ok((select array_agg(x->>'titulo') from jsonb_array_elements(r->'agenda') x) = array['Semana do cérebro', 'Visita aberta'], 'a agenda que a equipe toda vê: nem a de convidados, nem a cancelada, nem o marco pessoal');
+  r := studio_ig_dia('2026-03-13');
+  perform ok(jsonb_array_length(r->'posts') = 0 and r->'ultimo'->>'media_id' = 'x1', 'num dia sem post, qual foi o último');
+end $$;
+
 do $$ begin
   raise notice 'Quem chama';
-  perform ok(not pode_executar('anon', 'public.studio_ig_mes(date)') and not pode_executar('anon', 'public.studio_ig_pesos_salvar(jsonb)'), 'o anon não chama');
+  perform ok(not pode_executar('anon', 'public.studio_ig_mes(date)') and not pode_executar('anon', 'public.studio_ig_pesos_salvar(jsonb)') and not pode_executar('anon', 'public.studio_ig_dia(date)'), 'o anon não chama');
   perform ok(pode_executar('authenticated', 'public.studio_ig_semana(date, integer)') and pode_executar('authenticated', 'public.studio_ig_arrancada(integer)'), 'quem está logado, sim');
   perform ok(not pode_executar('authenticated', 'public.studio_ig_ganhos()') and not pode_executar('authenticated', 'public.studio_ig_por_hora(timestamptz, timestamptz, interval)')
              and not pode_executar('authenticated', 'public.studio_ig_dias(date, date)') and not pode_executar('authenticated', 'public.studio_ig_post_curto(public.studio_ig_midias)'), 'mas não as contas de dentro');

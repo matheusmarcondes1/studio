@@ -11,6 +11,7 @@
    ============================================================ */
 import { $, esc, ic, fmtD } from '../nucleo/soma.js';
 import { PILARES, FORMATOS } from '../nucleo/vocabulario';
+import { formatoDoGrupo } from '../instagram/formatos';
 import { lerAnalytics, ErroStudio, type Analytics, type Grupo } from '../instagram/api';
 import { barras, colunas, relogio, regua, fmt, fmtPct, type Ponto } from '../graficos/graficos';
 
@@ -82,7 +83,7 @@ function desenhar(): void {
       <section class="card"><h2>Por pilar</h2><p class="an-sub">${esc(m[1])}${unidade ? '' : ' em média'}</p>
         ${barras(pontos(d.por_pilar, nomePilar, corPilar), { titulo: 'Por pilar', unidade })}</section>
       <section class="card"><h2>Por formato</h2><p class="an-sub">${esc(m[1])}${unidade ? '' : ' em média'}</p>
-        ${barras(pontos(d.por_formato, nomeFormato, nota), { titulo: 'Por formato', unidade })}</section>
+        ${barras(pontos(d.por_formato, nomeFormato, g => ({ ...nota(g), cor: `var(--fmt-${formatoDoGrupo(g.rotulo)})` })), { titulo: 'Por formato', unidade })}</section>
       <section class="card menor"><h2>Dia da semana</h2><p class="an-sub">Dia em que o post saiu</p>
         ${colunas(pontos(ordemDia, k => DIAS[Number(k)].slice(0, 3).toLowerCase()), { titulo: 'Dia da semana', altura: 190, rotulosX: 'todos', unidade })}</section>
       <section class="card maior"><h2>Horário</h2><p class="an-sub">Hora em que o post saiu, em Brasília</p>

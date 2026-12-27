@@ -7,11 +7,12 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
-  { versao: '1.9.0', data: 'dezembro de 2026', titulo: 'A interface do SOMA e os gráficos em barrinhas', itens: [
+  { versao: '1.9.0', data: 'dezembro de 2026', titulo: 'Interface do SOMA e gráficos em barrinhas', itens: [
     'Menu, busca, conta, janelas e avisos iguais aos do SOMA, em tema claro e escuro.',
     'Início: o caminho das peças da ideia à conta, com um traço por peça. O que venceu e o que espera a sua aprovação aparecem em outra cor.',
     'Início, Analytics, Publicados e Prévia do feed: cada número com o gráfico ao lado e a tabela em <b>Ver os números</b>.',
-    '<b>Interações</b>, em Desempenho: o mês num calendário, com o raio de cada dia na medida das curtidas, comentários, salvamentos e compartilhamentos, cada tipo com o seu peso; a semana hora a hora, com a hora em que cada post saiu; e as curtidas por minuto nas primeiras 12 horas de cada post.',
+    '<b>Interações</b>, em Desempenho: o mês num calendário, com o raio de cada dia na medida das curtidas, comentários, salvamentos e compartilhamentos, cada tipo com o seu peso; o relatório do dia, ao clicar nele, com o que saiu, a agenda da equipe, as horas, de que posts vieram as interações e os números da conta contra a média; a semana hora a hora, com a hora em que cada post saiu; e as curtidas por minuto nas primeiras 12 horas de cada post.',
+    'Cada <b>formato</b> tem a sua cor em Interações, Publicados, Analytics e no início: azul é imagem, amarelo é carrossel, rosa é reels e lilás é stories.',
     'Quadro: quantas peças vencem, esperam e estão sem data, e um traço por cartão na cor do pilar.',
     'Zoom com os dedos liberado no celular, texto de 12 px para cima e o nome da tela na aba do navegador.',
     'As peças do criador saem iguais às da 1.6.0.',

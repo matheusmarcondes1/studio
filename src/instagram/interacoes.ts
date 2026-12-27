@@ -86,6 +86,28 @@ export function diaForte(g: number[][]): { dia: number; parte: number } | null {
   const dia = l.indexOf(Math.max(...l)); return { dia: dia + 1, parte: l[dia] / total };
 }
 
+/* ---------------- um dia ---------------- */
+/** a média de pontos dos dias dados; null com menos de uma semana, que não é base para comparar */
+export function mediaDiaria(l: Contagem[], p: Pesos): number | null {
+  const v = l.map(c => pontos(c, p)).filter((x): x is number => x != null); return v.length >= 7 ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+/** quanto cada tipo pesa no total, de 0 a 1 */
+export function mistura(c: Contagem | null | undefined, p: Pesos): Record<Tipo, number> | null {
+  const t = pontos(c, p); return t ? Object.fromEntries(TIPOS.map(([k]) => [k, (c![k] || 0) * p[k] / t])) as Record<Tipo, number> : null;
+}
+/** o tipo que mais passou do que costuma pesar */
+export function tipoAcima(c: Contagem | null | undefined, antes: Contagem[], p: Pesos): { tipo: Tipo; parte: number; media: number } | null {
+  const a = mistura(c, p), b = mistura(somar(antes), p); if (!a || !b) return null;
+  const [k] = [...TIPOS].sort((x, y) => (a[y[0]] - b[y[0]]) - (a[x[0]] - b[x[0]]))[0]; return a[k] - b[k] >= .03 ? { tipo: k, parte: a[k], media: b[k] } : null;
+}
+/** os posts que renderam no dia, do maior ao menor; o que passa de n, o que não chega a 1% e o que a conta somou sem dizer de quem viram o resto */
+export function origemDoDia<T extends Contagem>(l: T[], total: number | null, p: Pesos, n = 4): { posts: { x: T; v: number }[]; resto: number } {
+  const o = l.map(x => ({ x, v: pontos(x, p) || 0 })).filter(q => q.v > 0).sort((a, b) => b.v - a.v), base = Math.max(total || 0, o.reduce((s, q) => s + q.v, 0)), posts = o.filter(q => q.v / base >= .01).slice(0, n);
+  return { posts, resto: Math.max(0, base - posts.reduce((s, q) => s + q.v, 0)) };
+}
+/** a posição do dia entre os lidos: 1 é o maior */
+export const posicao = (v: number, l: (number | null)[]): number => 1 + l.filter(x => (x ?? -1) > v).length;
+
 /* ---------------- as primeiras 12 horas ---------------- */
 export interface Arrancada { completo: boolean; curva: (number | null)[]; por_minuto: number; minutos: number; curtidas: number; em_48h?: number | null }
 /** a média conta cada post uma vez, e só os que já fecharam as 12 horas */

@@ -14,13 +14,14 @@ import { PILARES } from '../nucleo/vocabulario';
 import { sb } from '../nucleo/estado';
 import { podeGerirStudio } from '../nucleo/casca';
 import { lerPublicados, vincular, ErroStudio, type Post } from '../instagram/api';
+import { formatoDe, nomeDoFormato, marca, legenda } from '../instagram/formatos';
 import { colunas, regua, fmt, fmtPct } from '../graficos/graficos';
 
 const pubM = { posts: [] as Post[], tipo: '', pilar: '', origem: '', ordem: 'data', vista: 'grade' as 'grade' | 'tabela' };
 const TIPOS: [string, string][] = [['', 'Todos'], ['FEED', 'Feed'], ['REELS', 'Reels'], ['STORY', 'Stories']];
 const ORDENS: [string, string][] = [['data', 'Mais novos'], ['alcance', 'Alcance'], ['interacoes', 'Interações'], ['salvos', 'Salvos'], ['compartilhamentos', 'Compartilhamentos']];
 const taxa = (p: Post) => p.alcance && p.interacoes != null ? p.interacoes / p.alcance * 100 : null;
-const rotTipo = (p: Post) => p.produto === 'STORY' ? 'Story' : p.produto === 'REELS' ? 'Reels' : p.tipo === 'CAROUSEL_ALBUM' ? 'Carrossel' : p.tipo === 'VIDEO' ? 'Vídeo' : 'Imagem';
+const rotTipo = (p: Post) => nomeDoFormato(formatoDe(p));
 
 export async function telaPublicados(): Promise<void> {
   $('#main').innerHTML = UI.cab({ titulo: 'Publicados', info: 'As métricas são da última coleta. Em cada post, a régua compara com o maior da lista.',
@@ -71,7 +72,7 @@ function linhaDoTempo(l: Post[]): string {
   const k = (pubM.ordem === 'data' ? 'alcance' : pubM.ordem) as typeof METRICAS[number][0], nome = ORDENS.find(o => o[0] === k)![1];
   const t = l.filter(p => p.publicado_em).sort((a, b) => a.publicado_em!.localeCompare(b.publicado_em!));
   return `<section class="card pub-linha" data-ids="${esc(t.map(p => p.media_id).join(' '))}"><header class="ig-cab"><h2>${esc(nome)} por post</h2><span class="dt-total" aria-live="polite"><b>${l.length}</b> ${l.length === 1 ? 'post' : 'posts'}</span></header>
-    ${colunas(t.map(p => ({ rotulo: fmtD(p.publicado_em!).slice(0, 5), valor: p[k] ?? null, dica: `${fmt(p[k])}, ${(p.titulo_studio || p.legenda || 'Sem legenda').slice(0, 60)}` })), { titulo: `${nome} por post`, altura: 84, tabela: false, rotulosX: t.length > 10 ? 'alguns' : 'todos' })}</section>`;
+    ${colunas(t.map(p => ({ rotulo: fmtD(p.publicado_em!).slice(0, 5), valor: p[k] ?? null, dica: `${fmt(p[k])}, ${rotTipo(p).toLowerCase()}, ${(p.titulo_studio || p.legenda || 'Sem legenda').slice(0, 60)}` })), { titulo: `${nome} por post`, altura: 84, tabela: false, rotulosX: t.length > 10 ? 'alguns' : 'todos', marcas: t.map(p => `fmt fmt-${formatoDe(p)}`), legenda: legenda(t.map(formatoDe)) })}</section>`;
 }
 function irAoPost(alvo: Element | null): void {
   const ids = (alvo?.closest('.pub-linha') as HTMLElement | null)?.dataset.ids?.split(' '), id = ids?.[Number((alvo as HTMLElement).dataset.i)];
@@ -87,7 +88,7 @@ function cartao(p: Post, mx: Maiores): string {
   const img = p.miniatura || p.media_url;
   return `<article class="card pub-card" data-post="${esc(p.media_id)}">
     <a class="pub-img${p.produto === 'STORY' ? ' story' : ''}" href="${esc(p.link || '#/publicados')}" target="_blank" rel="noopener" title="Abrir no Instagram">
-      ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span>${ic('imagem')}</span>`}<span class="pub-tipo">${esc(rotTipo(p))}</span></a>
+      ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span>${ic('imagem')}</span>`}<span class="pub-tipo">${marca(formatoDe(p))}${esc(rotTipo(p))}</span></a>
     <div class="pub-corpo">
       <p class="pub-data"><span>${esc(p.publicado_em ? fmtD(p.publicado_em) : '')}</span>${p.codigo ? `<a class="cab-cod" href="#/${esc(p.codigo)}">${esc(p.codigo)}</a>` : ''}${pil ? `<span class="pub-pilar" style="--c:${pil[2]}">${esc(pil[0])}</span>` : ''}</p>
       <p class="pub-leg">${esc((p.titulo_studio || p.legenda || 'Sem legenda').slice(0, 110))}</p>
@@ -102,7 +103,7 @@ function tabela(l: Post[], mx: Maiores): string {
     <th scope="col" class="num">Salvos</th><th scope="col" class="num">Compartilh.</th></tr></thead>
     <tbody>${l.map(p => `<tr data-post="${esc(p.media_id)}"><td>${esc(p.publicado_em ? fmtD(p.publicado_em) : '')}</td>
       <td>${p.codigo ? `<a class="cab-cod" href="#/${esc(p.codigo)}">${esc(p.codigo)}</a> ` : ''}${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc((p.titulo_studio || p.legenda || 'Sem legenda').slice(0, 60))}</a>` : esc((p.legenda || '').slice(0, 60))}</td>
-      <td>${esc(rotTipo(p))}</td><td>${esc(p.pilar ? PILARES[p.pilar]?.[0] || p.pilar : '—')}</td>
+      <td><span class="fmt-nome">${marca(formatoDe(p))}${esc(rotTipo(p))}</span></td><td>${esc(p.pilar ? PILARES[p.pilar]?.[0] || p.pilar : '—')}</td>
       <td class="num">${esc(fmt(p.alcance))}${medida(p, 'alcance', mx)}</td><td class="num">${esc(fmt(p.interacoes))}${medida(p, 'interacoes', mx)}</td><td class="num">${esc(fmtPct(taxa(p)))}</td>
       <td class="num">${esc(fmt(p.salvos))}${medida(p, 'salvos', mx)}</td><td class="num">${esc(fmt(p.compartilhamentos))}${medida(p, 'compartilhamentos', mx)}</td></tr>`).join('')}</tbody></table></div>`;
 }

@@ -200,7 +200,7 @@ begin
        where m.publicado_em >= v_a and m.publicado_em < v_b), '[]'::jsonb),
     -- o que vai sair: nesta semana ou, na semana típica, nos próximos 7 dias
     'programados', coalesce((
-       select jsonb_agg(jsonb_build_object('codigo', p.codigo, 'titulo', p.titulo, 'status', p.status, 'data_publicacao', p.data_publicacao) order by p.data_publicacao)
+       select jsonb_agg(jsonb_build_object('codigo', p.codigo, 'titulo', p.titulo, 'status', p.status, 'formato', p.formato, 'data_publicacao', p.data_publicacao) order by p.data_publicacao)
          from studio_publicacoes p where p.status in ('producao', 'aprovacao', 'pronta') and 'instagram' = any (p.redes)
           and p.data_publicacao >= greatest(now(), case when coalesce(p_semanas, 1) > 1 then now() else v_a end)
           and p.data_publicacao < case when coalesce(p_semanas, 1) > 1 then now() + interval '7 days' else v_b end), '[]'::jsonb));
@@ -253,13 +253,59 @@ begin
 end $$;
 
 -- ============================================================
--- 6. QUEM CHAMA
+-- 6. O DIA, POR INTEIRO
+-- ------------------------------------------------------------
+-- O relatório de um dia: o total e os 28 dias de antes, para comparar;
+-- as horas; quanto cada post rendeu nele, seja de quando for; o que saiu;
+-- os números da conta; e o que havia na agenda que a equipe toda vê
+-- (evento só de convidados ou privado não entra).
+create or replace function public.studio_ig_dia(p_dia date)
+returns jsonb language plpgsql stable security definer
+set search_path = public as $$
+declare
+  v_a timestamptz := p_dia::timestamp at time zone 'America/Sao_Paulo';
+  v_b timestamptz := (p_dia + 1)::timestamp at time zone 'America/Sao_Paulo';
+begin
+  if not public.studio_pode_acessar() then return jsonb_build_object('status', 'sem_permissao'); end if;
+  if p_dia is null then return jsonb_build_object('status', 'invalido', 'campo', 'dia'); end if;
+  return jsonb_build_object('status', 'ok', 'dia', p_dia,
+    'total', (select to_jsonb(d) from studio_ig_dias(p_dia, p_dia) d),
+    'antes', coalesce((select jsonb_agg(to_jsonb(d) order by d.dia) from studio_ig_dias(p_dia - 28, p_dia - 1) d), '[]'::jsonb),
+    'horas', coalesce((select jsonb_agg(jsonb_build_object('hora', extract(hour from h.hora at time zone 'America/Sao_Paulo')::integer,
+         'curtidas', round(h.curtidas, 1), 'comentarios', round(h.comentarios, 1), 'compartilhamentos', round(h.compartilhamentos, 1), 'salvos', round(h.salvos, 1)) order by h.hora)
+       from studio_ig_por_hora(v_a, v_b) h), '[]'::jsonb),
+    'origem', coalesce((select jsonb_agg(studio_ig_post_curto(m) || jsonb_build_object('curtidas', round(o.curtidas), 'comentarios', round(o.comentarios),
+         'compartilhamentos', round(o.compartilhamentos), 'salvos', round(o.salvos)) order by m.publicado_em desc)
+       from (select g.media_id, sum(g.curtidas * f.f) as curtidas, sum(g.comentarios * f.f) as comentarios, sum(g.compartilhamentos * f.f) as compartilhamentos, sum(g.salvos * f.f) as salvos
+               from studio_ig_ganhos() g
+               cross join lateral (select extract(epoch from least(g.fim, v_b) - greatest(g.ini, v_a)) / extract(epoch from g.fim - g.ini) as f) f
+              where g.fim > v_a and g.ini < v_b and g.fim > g.ini and g.fim - g.ini <= interval '36 hours' group by g.media_id) o
+       join studio_ig_midias m on m.media_id = o.media_id
+      where round(o.curtidas) + round(o.comentarios) + round(o.compartilhamentos) + round(o.salvos) > 0), '[]'::jsonb),
+    'posts', coalesce((select jsonb_agg(studio_ig_post_curto(m) || jsonb_build_object('alcance', u.alcance, 'interacoes', u.interacoes) order by m.publicado_em)
+       from studio_ig_midias m left join lateral (select x.alcance, x.interacoes from studio_ig_midia_metricas x where x.media_id = m.media_id order by x.coletado_em desc limit 1) u on true
+      where m.publicado_em >= v_a and m.publicado_em < v_b), '[]'::jsonb),
+    'ultimo', (select studio_ig_post_curto(m) from studio_ig_midias m where m.publicado_em < v_a order by m.publicado_em desc limit 1),
+    'conta', (select to_jsonb(c) - 'coletado_em' from studio_ig_conta_dia c where c.dia = p_dia),
+    'conta_media', (select jsonb_build_object('dias', count(*), 'alcance', round(avg(c.alcance), 1), 'visualizacoes', round(avg(c.visualizacoes), 1), 'visitas_perfil', round(avg(c.visitas_perfil), 1),
+         'seguidores_novos', round(avg(c.seguidores_novos), 1), 'deixaram_de_seguir', round(avg(c.deixaram_de_seguir), 1))
+       from studio_ig_conta_dia c where c.dia between p_dia - 28 and p_dia - 1),
+    'agenda', coalesce((select jsonb_agg(jsonb_build_object('titulo', a.titulo, 'tipo', a.tipo, 'hora', to_char(a.hora, 'HH24:MI')) order by a.hora nulls first, a.titulo) from (
+         select e.titulo, 'evento' as tipo, e.hora_inicio as hora from eventos e
+          where e.visibilidade = 'equipe' and coalesce(e.status, '') <> 'Cancelado' and e.data <= p_dia and coalesce(e.data_fim, e.data) >= p_dia
+         union all
+         select c.titulo, coalesce(c.tipo, 'evento'), null::time from calendario_itens c
+          where c.registro is null and c.data_inicio <= p_dia and coalesce(c.data_fim, c.data_inicio) >= p_dia) a), '[]'::jsonb));
+end $$;
+
+-- ============================================================
+-- 7. QUEM CHAMA
 -- ------------------------------------------------------------
 do $$
 declare f text;
 begin
-  -- as três visões e os pesos: quem está logado (cada função confere o resto)
-  foreach f in array array['studio_ig_mes(date)', 'studio_ig_semana(date, integer)', 'studio_ig_arrancada(integer)', 'studio_ig_pesos_salvar(jsonb)'] loop
+  -- as visões e os pesos: quem está logado (cada função confere o resto)
+  foreach f in array array['studio_ig_mes(date)', 'studio_ig_semana(date, integer)', 'studio_ig_arrancada(integer)', 'studio_ig_dia(date)', 'studio_ig_pesos_salvar(jsonb)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
@@ -271,5 +317,5 @@ begin
 end $$;
 
 insert into public.migracoes (id, descricao) values
-  ('studio-1.9.0_interacoes', 'Studio 1.9.0: quando as pessoas interagem. studio_config.pesos_interacoes e studio_ig_pesos_salvar; studio_ig_mes (um total por dia), studio_ig_semana (hora a hora) e studio_ig_arrancada (as curtidas das primeiras 12 horas), do que a coleta já guarda')
+  ('studio-1.9.0_interacoes', 'Studio 1.9.0: quando as pessoas interagem. studio_config.pesos_interacoes e studio_ig_pesos_salvar; studio_ig_mes (um total por dia), studio_ig_semana (hora a hora), studio_ig_dia (o relatório de um dia) e studio_ig_arrancada (as curtidas das primeiras 12 horas), do que a coleta já guarda')
 on conflict (id) do nothing;

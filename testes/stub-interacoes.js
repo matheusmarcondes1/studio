@@ -62,7 +62,7 @@ RPCS_EXTRA.studio_ig_semana = vale(({ p_inicio, p_semanas }) => {
     sem_hora: Object.fromEntries(TIPOS.map(t => [t, Math.round((fora?.[t] || 0) / n)])),
     posts: posts.filter(p => p.t0 >= a && p.t0 < b).sort((x, y) => x.t0 - y.t0).map(p => curto(p.m)),
     programados: D.studio_publicacoes.filter(p => ['producao', 'aprovacao', 'pronta'].includes(p.status) && p.redes.includes('instagram') && p.data_publicacao && Date.parse(p.data_publicacao) >= (n > 1 ? agora : Math.max(a, agora)) && Date.parse(p.data_publicacao) < (n > 1 ? agora + 7 * 86400e3 : b))
-      .map(p => ({ codigo: p.codigo, titulo: p.titulo, status: p.status, data_publicacao: p.data_publicacao })) });
+      .map(p => ({ codigo: p.codigo, titulo: p.titulo, status: p.status, formato: p.formato, data_publicacao: p.data_publicacao })) });
 });
 RPCS_EXTRA.studio_ig_arrancada = vale(({ p_dias }) => {
   const dias = p_dias || 90, l = posts.filter(p => p.m.produto !== 'STORY' && agora - p.t0 < dias * 86400e3), acumula = (p, h) => p.horas.slice(0, h).reduce((s, x) => s + x.curtidas, 0);
@@ -75,4 +75,18 @@ RPCS_EXTRA.studio_ig_pesos_salvar = vale(({ p_pesos }) => {
   const ruim = Object.keys(PESOS).find(k => typeof p_pesos?.[k] !== 'number' || p_pesos[k] < 0 || p_pesos[k] > 10); if (ruim) return r({ status: 'invalido', campo: ruim });
   if (!Object.keys(PESOS).some(k => p_pesos[k])) return r({ status: 'invalido', campo: 'pesos' });
   D.studio_config[0].pesos_interacoes = Object.fromEntries(Object.keys(PESOS).map(k => [k, p_pesos[k]])); return r({ status: 'ok', pesos: pesos() });
+});
+/* a agenda da equipe em dois dias: o mais forte do mês e o Natal */
+const AGENDA = { [maisDias(diaBR(agora), -4)]: [{ titulo: 'Confraternização do grupo', tipo: 'evento', hora: '19:00' }], [diaBR(agora).slice(0, 4) + '-12-25']: [{ titulo: 'Natal', tipo: 'feriado', hora: null }] };
+RPCS_EXTRA.studio_ig_dia = vale(({ p_dia }) => {
+  const hoje = diaBR(agora), todas = tem() ? por(posts.flatMap(naHora), h => diaBR(h.t)) : new Map(), inteiro = (c, dia) => c ? { dia, ...Object.fromEntries(TIPOS.map(k => [k, Math.round(c[k])])), fonte: dia === hoje ? 'posts' : 'conta' } : null;
+  const doDia = tem() ? posts.flatMap(p => naHora(p).filter(h => diaBR(h.t) === p_dia).map(h => ({ ...h, p }))) : [], antes = Array.from({ length: 28 }, (_, k) => maisDias(p_dia, k - 28)).map(d => inteiro(todas.get(d), d)).filter(Boolean);
+  const naConta = d => { const x = D.studio_ig_conta_dia.find(y => y.dia === d); return x ? { ...x, visitas_perfil: 20 + (x.alcance % 23) } : null; }, contas = Array.from({ length: 28 }, (_, k) => naConta(maisDias(p_dia, k - 28))).filter(Boolean);
+  const metricas = m => D.studio_ig_midia_metricas.find(y => y.media_id === m.media_id) || { alcance: (m.totais?.interacoes || 0) * 9, interacoes: m.totais?.interacoes };
+  const ult = posts.filter(p => p.t0 < inicioBR(p_dia)).sort((a, b) => b.t0 - a.t0)[0];
+  return r({ status: 'ok', dia: p_dia, total: inteiro(todas.get(p_dia), p_dia), antes,
+    horas: [...por(doDia.filter(h => h.k < 48), h => horaBR(h.t))].map(([hora, c]) => ({ hora, ...Object.fromEntries(TIPOS.map(k => [k, Math.round(c[k] * 10) / 10])) })).sort((a, b) => a.hora - b.hora),
+    origem: [...por(doDia, h => h.p)].map(([p, c]) => ({ ...curto(p.m), ...Object.fromEntries(TIPOS.map(k => [k, Math.round(c[k])])) })).filter(x => TIPOS.some(k => x[k])),
+    posts: posts.filter(p => diaBR(p.t0) === p_dia).sort((a, b) => a.t0 - b.t0).map(p => ({ ...curto(p.m), alcance: metricas(p.m).alcance, interacoes: metricas(p.m).interacoes })), ultimo: ult ? curto(ult.m) : null, conta: naConta(p_dia),
+    conta_media: { dias: contas.length, ...Object.fromEntries(['alcance', 'visualizacoes', 'visitas_perfil', 'seguidores_novos', 'deixaram_de_seguir'].map(k => [k, contas.length ? Math.round(contas.reduce((s, x) => s + x[k], 0) / contas.length * 10) / 10 : null])) }, agenda: AGENDA[p_dia] || [] });
 });

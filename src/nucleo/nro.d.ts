@@ -17,6 +17,7 @@ declare const UI: {
   instrumento(o: { rotulo?: string; valor: string | number; un?: string; nota?: string; tom?: string; arco?: boolean; grafico?: Html; classe?: string }): Html;
 };
 declare const NRO: {
+  folha(o: { titulo: string; subtitulo?: string; corpoHtml?: Html; peHtml?: Html; larga?: boolean; persistente?: boolean; aoFechar?: (v?: string) => void }): HTMLDialogElement;
   recado(texto: string, o?: { erro?: boolean; acao?: { rotulo: string; fazer?: () => void; fn?: () => void } }): void;
   focoNaJanela?(d: HTMLDialogElement): void;
   menu(bt: HTMLElement, itens: unknown[], o?: { rotulo?: string }): void;

@@ -77,7 +77,7 @@ SQL Editor do Supabase (cada uma é segura para rodar de novo):
 | 1.4.0 | `db/studio-1.4.0_revisao.sql` | As versões navegáveis e o comentário no ponto |
 | 1.5.0 | `db/studio-1.5.0_editar_fora.sql` | O Figma (o link do frame, o token no Vault) |
 | 1.6.0 | `db/studio-1.6.0_kit_video.sql` | O kit para montar vídeos |
-| 1.9.0 | `db/studio-1.9.0_interacoes.sql` | Quando as pessoas interagem: o mês, a semana hora a hora, as primeiras 12 horas e os pesos |
+| 1.9.0 | `db/studio-1.9.0_interacoes.sql` | Quando as pessoas interagem: o mês, o relatório de um dia, a semana hora a hora, as primeiras 12 horas e os pesos |
 
 A Edge Function `studio-instagram` (`supabase/functions/studio-instagram/`)
 acompanha a 1.1.0, a 1.2.0 e a 1.5.0: publique de novo depois de aplicar as

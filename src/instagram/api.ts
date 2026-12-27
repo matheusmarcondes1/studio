@@ -64,12 +64,18 @@ export interface PostCurto { media_id: string; publicado_em: string; produto?: s
 export interface DiaLido extends Contagem { dia: string; fonte: 'conta' | 'posts' }
 export interface MesLido { status: string; mes: string; desde: string | null; hoje: string; pesos: Partial<Pesos> | null; dias: DiaLido[]; anterior: (Contagem & { ate: string }) | null; posts: PostCurto[] }
 export interface SemanaLida { status: string; inicio: string; semanas: number; desde: string | null; pesos: Partial<Pesos> | null; horas: HoraLida[]; sem_hora: Contagem; posts: PostCurto[];
-  programados: { codigo: string; titulo: string; status: string; data_publicacao: string }[] }
+  programados: { codigo: string; titulo: string; status: string; formato?: string | null; data_publicacao: string }[] }
 export interface ArrancadaLida { status: string; dias: number; sem_leitura: number; posts: (PostCurto & Arrancada)[] }
+/** um dia por inteiro: o total, os 28 dias de antes, as horas, quanto cada post rendeu nele, o que saiu, a conta e a agenda */
+export interface DiaInteiro { status: string; dia: string; total: DiaLido | null; antes: DiaLido[]; horas: (Contagem & { hora: number })[]; origem: (PostCurto & Contagem)[];
+  posts: (PostCurto & { alcance?: number | null; interacoes?: number | null })[]; ultimo: PostCurto | null; conta: Partial<Record<NumeroDaConta, number | null>> | null;
+  conta_media: { dias: number } & Partial<Record<NumeroDaConta, number | null>>; agenda: { titulo: string; tipo: string; hora: string | null }[] }
+export type NumeroDaConta = 'alcance' | 'visualizacoes' | 'visitas_perfil' | 'seguidores_novos' | 'deixaram_de_seguir';
 const V19 = 'studio-1.9.0_interacoes';
 export const lerMes = (mes: string | null) => lerRpc<MesLido>('studio_ig_mes', { p_mes: mes }, V19);
 export const lerSemana = (inicio: string | null, semanas = 1) => lerRpc<SemanaLida>('studio_ig_semana', { p_inicio: inicio, p_semanas: semanas }, V19);
 export const lerArrancada = (dias: number) => lerRpc<ArrancadaLida>('studio_ig_arrancada', { p_dias: dias }, V19);
+export const lerDia = (dia: string) => lerRpc<DiaInteiro>('studio_ig_dia', { p_dia: dia }, V19);
 export const salvarPesos = (pesos: Pesos) => lerRpc<{ status: string; pesos: Pesos }>('studio_ig_pesos_salvar', { p_pesos: pesos }, V19);
 
 /* A Edge Function: o motivo real do erro vem no corpo da resposta */

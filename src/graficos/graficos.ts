@@ -28,6 +28,10 @@ export const fmtPct = (n: number | null | undefined): string => n == null ? '—
 export interface OpcoesGrafico { titulo: string; altura?: number; unidade?: string; rotulosX?: 'todos' | 'pontas' | 'alguns'; tabela?: boolean; vazio?: string;
   /** cada traço é uma unidade (uma pessoa, um post), enquanto couber */
   unidades?: boolean;
+  /** o que fica entre o desenho e a tabela */
+  legenda?: string;
+  /** uma marca por coluna, embaixo dela (a classe da cor) */
+  marcas?: string[];
   /** como escrever o número, quando não é um inteiro */
   escreve?: (n: number | null) => string }
 
@@ -41,6 +45,8 @@ const alvo = (d: Ponto, i: number, o: OpcoesGrafico, classe = '', estilo = '') =
 const nomesX = (dados: Ponto[], o: OpcoesGrafico) => { const n = dados.length, k = o.rotulosX === 'todos' ? 1 : o.rotulosX === 'pontas' ? n - 1 : Math.ceil(n / 7);
   return dados.map((d, i) => (n - 1 - i) % (k || 1) ? '' : d.rotulo); };
 
+const marcasX = (o: OpcoesGrafico, n: number) => o.marcas ? `<div class="gr-x gr-marcas" style="--n:${n}" aria-hidden="true">${o.marcas.map(c => `<span><i class="${c}"></i></span>`).join('')}</div>` : '';
+
 /* COLUNAS: uma por categoria ou por dia, de traços empilhados */
 export function colunas(dados: Ponto[], o: OpcoesGrafico): string {
   if (!dados.some(d => d.valor != null)) return vazio(o);
@@ -49,7 +55,7 @@ export function colunas(dados: Ponto[], o: OpcoesGrafico): string {
   return moldura(o, `<div class="gr-cols" style="--n:${dados.length};--gh:${h}px">${dados.map((d, i) => `<div ${alvo(d, i, o, i === m ? 'melhor' : '')}>
       ${i === m ? `<b style="--v:${(d.valor || 0) / mx}">${esc(num(d.valor, o))}</b>` : ''}
       ${UI.barrinhas({ forma: 'regua', empe: true, v: d.valor || 0, ate: mx, ...(un ? { casas: mx } : { passo: 6 }), tom: i === m || m < 0 ? 'gr-forte' : 'gr-fraco' })}</div>`).join('')}</div>
-    <div class="gr-x" style="--n:${dados.length}" aria-hidden="true">${nomes.map(n => `<span>${esc(n)}</span>`).join('')}</div>`, dados);
+    ${marcasX(o, dados.length)}<div class="gr-x" style="--n:${dados.length}" aria-hidden="true">${nomes.map(n => `<span>${esc(n)}</span>`).join('')}</div>`, dados);
 }
 
 /* LINHA: uma medida ao longo do tempo. Cada dia é uma faixa de traços da
@@ -67,14 +73,14 @@ function faixas(dados: Ponto[], o: OpcoesGrafico, larg: number): string {
   return moldura(o, `<div class="gr-faixas" style="--n:${n};--gh:${h}px" data-larg="${larg}">
       ${UI.barrinhas({ forma: 'historico', dados: v, casas, de: 0, ate: mx, zonas: [[0, 'gr-fraco'], [mx, 'gr-forte']], altura: h })}
       ${dados.map((d, i) => `<div ${alvo(d, i, o, i === m ? 'melhor' : '')}>${i === m ? `<b${i < n * .12 ? ' class="ini"' : i > n * .88 ? ' class="fim"' : ''}>${esc(num(d.valor, o))}</b>` : ''}</div>`).join('')}</div>
-    <div class="gr-x${n > 16 ? ' solta' : ''}" style="--n:${n}" aria-hidden="true">${nomes.map(t => `<span>${esc(t)}</span>`).join('')}</div>`, dados);
+    ${marcasX(o, n)}<div class="gr-x${n > 16 ? ' solta' : ''}" style="--n:${n}" aria-hidden="true">${nomes.map(t => `<span>${esc(t)}</span>`).join('')}</div>`, dados);
 }
 
 /* BARRAS DEITADAS: categorias com nome longo. A cor é da categoria, quando ela tem uma */
 export function barras(dados: Ponto[], o: OpcoesGrafico): string {
   if (!dados.some(d => d.valor != null)) return vazio(o);
   const m = melhor(dados), un = o.unidades && maior(dados) <= 40, mx = un ? Math.max(12, maior(dados)) : maior(dados) || 1;
-  return moldura(o, `<div class="gr-barras">${dados.map((d, i) => `<div ${alvo(d, i, o, i === m ? 'melhor' : '', d.cor ? `--dado:${esc(d.cor)}` : '')}>
+  return moldura(o, `<div class="gr-barras">${dados.map((d, i) => `<div ${alvo(d, i, o, i === m ? 'melhor' : '', d.cor ? `${d.cor.startsWith('var(') ? '--gr-dado' : '--dado'}:${esc(d.cor)}` : '')}>
       <span>${esc(d.rotulo)}${d.nota ? ` <small>${esc(d.nota)}</small>` : ''}</span><b>${esc(num(d.valor, o))}</b>
       ${UI.barrinhas({ forma: 'regua', v: d.valor || 0, ate: mx, ...(un ? { casas: mx } : {}), tom: d.cor ? 'gr-dado' : i === m || m < 0 ? 'gr-forte' : 'gr-fraco', altura: 16 })}</div>`).join('')}</div>`, dados);
 }
@@ -101,10 +107,11 @@ export function regua(v: number | null | undefined, ate: number, o: { rotulo?: s
 }
 
 /* MÊS: o calendário, da segunda ao domingo. O raio de cada círculo é
-   proporcional ao valor do dia; o maior do mês enche a casa. O número vai
-   escrito embaixo e cada post do dia é um traço no alto. O dia é um
+   proporcional ao valor do dia; o maior do mês enche a casa. Sem número
+   escrito: ele está na dica, na tabela e no que o dia abre. Cada post do
+   dia é um traço no alto, na cor do formato. O dia é um
    botão: escolher chama a função da tela */
-export interface DiaDoMes { dia: string; valor: number | null; rotulo: string; dica: string; nota?: string; posts?: number; futuro?: boolean; hoje?: boolean; escolhido?: boolean }
+export interface DiaDoMes { dia: string; valor: number | null; rotulo: string; dica: string; nota?: string; posts?: string[]; futuro?: boolean; hoje?: boolean; escolhido?: boolean }
 export function mes(dados: DiaDoMes[], o: OpcoesGrafico & { aoEscolher: string; semanaDe: (dia: string) => number }): string {
   const mx = Math.max(...dados.map(d => d.valor ?? 0), 0), m = melhor(dados.map(d => ({ rotulo: d.rotulo, valor: d.valor }))), foco = Math.max(0, dados.findIndex(d => d.escolhido));
   const linhas = dados.filter(d => !d.futuro).map(d => ({ rotulo: d.rotulo, valor: d.valor, dica: d.dica + (d.nota ? `: ${d.nota}` : '') }));
@@ -112,23 +119,23 @@ export function mes(dados: DiaDoMes[], o: OpcoesGrafico & { aoEscolher: string; 
     <div class="gr-mes-grade" data-passo="7">${dados.map((d, i) => { const r = mx && d.valor ? Math.max(.06, d.valor / mx) : 0;
       return `<button type="button" class="gr-m gr-dia${i === m ? ' melhor' : ''}${d.futuro ? ' futuro' : ''}${d.hoje ? ' hoje' : ''}" ${d.futuro ? 'disabled' : `tabindex="${i === foco ? 0 : -1}" aria-pressed="${!!d.escolhido}" onclick="${esc(o.aoEscolher)}('${esc(d.dia)}')"`}
         data-i="${i}" data-rot="${esc(`${d.rotulo}${d.nota ? `: ${d.nota}` : ''}`)}" data-val="${esc(d.dica)}" style="--r:${r.toFixed(4)}${i ? '' : `;grid-column-start:${o.semanaDe(d.dia)}`}">
-        <span class="gr-dia-n" aria-hidden="true">${Number(d.dia.slice(8))}</span><span class="gr-dia-posts" aria-hidden="true">${'<i></i>'.repeat(Math.min(5, d.posts || 0))}</span>
-        <span class="gr-dia-disco">${r ? (r < .3 ? '<i class="mudo"></i>' : '<i><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="37" pathLength="40"/></svg></i>') : ''}</span><b aria-hidden="true">${d.valor != null && !d.futuro ? esc(fmt(d.valor, true)) : ''}</b><span class="sr">${esc(`${d.rotulo}: ${d.dica}${d.nota ? `. ${d.nota}` : ''}`)}</span></button>`; }).join('')}</div></div>`, linhas);
+        <span class="gr-dia-n" aria-hidden="true">${Number(d.dia.slice(8))}</span><span class="gr-dia-posts" aria-hidden="true">${(d.posts || []).slice(0, 5).map(c => `<i class="${c}"></i>`).join('')}</span>
+        <span class="gr-dia-disco">${r ? (r < .3 ? '<i class="mudo"></i>' : '<i><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="37" pathLength="40"/></svg></i>') : ''}</span><span class="sr">${esc(`${d.rotulo}: ${d.dica}${d.nota ? `. ${d.nota}` : ''}`)}</span></button>`; }).join('')}</div></div>`, linhas);
 }
 
 /* SEMANA: uma linha por dia, 24 horas de traços. Em cima, a hora em que
    cada post saiu; à direita, o total do dia. Hora que ainda não chegou
    fica só com a base */
 export interface DiaDaSemana { rotulo: string; nome: string; horas: (number | null)[]; dicas: string[]; total: string; destaque?: boolean;
-  marcas: { hora: number; minuto: number; rotulo: string; previsto?: boolean }[] }
+  marcas: { hora: number; minuto: number; rotulo: string; previsto?: boolean; classe?: string }[] }
 export function semana(dias: DiaDaSemana[], o: OpcoesGrafico & { marcasSemNome?: boolean }): string {
   const mx = Math.max(...dias.flatMap(d => d.horas.map(v => v || 0)), 0), T = 4; if (!mx && !dias.some(d => d.marcas.length)) return vazio(o);
   const eixo = `<span class="gr-sem-eixo" aria-hidden="true">${[0, 6, 12, 18].map(h => `<span style="grid-column:${h + 1}/span 6">${h}h</span>`).join('')}</span>`;
-  const desenho = `<div class="gr-sem" data-passo="24">${dias.map((d, k) => `<span class="gr-sem-dia${d.destaque ? ' on' : ''}" style="grid-row:${k + 1}">${d.rotulo}</span>
+  const desenho = `<div class="gr-sem${dias.length === 1 ? ' um' : ''}" data-passo="24">${dias.map((d, k) => `<span class="gr-sem-dia${d.destaque ? ' on' : ''}" style="grid-row:${k + 1}">${d.rotulo}</span>
       <span class="gr-sem-faixa${d.destaque ? ' on' : ''}" style="grid-row:${k + 1}">${UI.barrinhas({ forma: 'historico', dados: d.horas.flatMap(v => Array.from({ length: T }, (_, j) => j === T - 1 ? null : v)).slice(0, 24 * T - 1), casas: 24 * T - 1, de: 0, ate: mx || 1, zonas: [[0, 'barra-vazia'], [.05, 'gr-fraco'], [mx || 1, 'gr-forte']] })}</span>
       ${d.horas.map((_, h) => { const n = k * 24 + h, rot = `${d.nome}, ${h}h`, marcas = d.marcas.filter(x => x.hora === h);
         return `<span class="gr-m" role="img" tabindex="${n ? -1 : 0}" style="grid-area:${k + 1}/${h + 2}" aria-label="${esc(`${rot}: ${d.dicas[h]}`)}" data-i="${n}" data-rot="${esc(rot)}" data-val="${esc(d.dicas[h])}">${marcas.map(x =>
-          `<em class="gr-saiu${x.previsto ? ' previsto' : ''}${h > 19 || x.previsto && d.marcas.some(y => y !== x && !y.previsto && y.hora * 60 + y.minuto >= h * 60 + x.minuto && y.hora * 60 + y.minuto < h * 60 + x.minuto + 75) ? ' volta' : ''}" style="--m:${(x.minuto / 60).toFixed(3)}">${o.marcasSemNome && !x.previsto ? '' : `<span>${esc(x.rotulo)}</span>`}</em>`).join('')}</span>`; }).join('')}
+          `<em class="gr-saiu${x.classe ? ' ' + x.classe : ''}${x.previsto ? ' previsto' : ''}${h > 19 || x.previsto && d.marcas.some(y => y !== x && !y.previsto && y.hora * 60 + y.minuto >= h * 60 + x.minuto && y.hora * 60 + y.minuto < h * 60 + x.minuto + 75) ? ' volta' : ''}" style="--m:${(x.minuto / 60).toFixed(3)}">${o.marcasSemNome && !x.previsto ? '' : `<span>${esc(x.rotulo)}</span>`}</em>`).join('')}</span>`; }).join('')}
       <b class="gr-sem-total" style="grid-row:${k + 1}">${esc(d.total)}</b>`).join('')}</div>${eixo}`;
   const horas = Array.from({ length: 24 }, (_, h) => h).filter(h => dias.some(d => d.horas[h]));
   return moldura(o, desenho, [], `<table><thead><tr><th scope="col">Hora</th>${dias.map(d => `<th scope="col" class="num">${esc(d.nome)}</th>`).join('')}</tr></thead>
@@ -142,7 +149,7 @@ function moldura(o: OpcoesGrafico, desenho: string, dados: Ponto[], pronta = '')
   const tabela = o.tabela === false ? '' : `<details class="gr-tab n-gt"><summary>Ver os números</summary>
       <div class="n-gt-rola" tabindex="0">${pronta || `<table><thead><tr><th scope="col">${esc(o.titulo)}</th><th scope="col" class="num">Valor</th></tr></thead>
       <tbody>${dados.map(d => `<tr><td>${esc(d.rotulo)}</td><td class="num">${esc(d.dica || num(d.valor, o))}</td></tr>`).join('')}</tbody></table>`}</div></details>`;
-  return `<div class="gr" role="group" aria-label="${esc(o.titulo)}">${desenho}${tabela}</div>`;
+  return `<div class="gr" role="group" aria-label="${esc(o.titulo)}">${desenho}${o.legenda || ''}${tabela}</div>`;
 }
 
 /* A dica: uma só, junto do ponteiro ou do traço em foco; o valor em

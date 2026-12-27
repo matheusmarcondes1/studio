@@ -2,7 +2,8 @@
    mais forte da semana e o ritmo das primeiras 12 horas. */
 import { describe, it, expect } from 'vitest';
 import { lerPesos, pesoDigitado, pontos, quantas, somar, emBrasilia, diaDaSemana, somarMeses, segundaDe, diasDoMes, grade, pico, faixaForte, diaForte,
-  mediaPorMinuto, ritmoPorHora, ritmoMedio, mediaAte, parteDas12h, fmtRitmo, umaACada, PESOS_PADRAO, type Arrancada } from '../../src/instagram/interacoes.ts';
+  mediaPorMinuto, ritmoPorHora, ritmoMedio, mediaAte, parteDas12h, fmtRitmo, umaACada, mediaDiaria, mistura, tipoAcima, origemDoDia, posicao, PESOS_PADRAO, type Arrancada } from '../../src/instagram/interacoes.ts';
+import { formatoDe, formatoDoGrupo, legenda } from '../../src/instagram/formatos.ts';
 
 describe('os pesos', () => {
   it('cada tipo vezes o seu peso', () => {
@@ -43,6 +44,32 @@ describe('a semana', () => {
   it('e atravessa a meia-noite', () => { const f = faixaForte(grade([{ dia: 1, hora: 23, curtidas: 5 }, { dia: 2, hora: 0, curtidas: 5 }, { dia: 2, hora: 1, curtidas: 5 }], PESOS_PADRAO))!; expect([f.de, f.ate, f.parte]).toEqual([23, 2, 1]); });
   it('o dia', () => expect(diaForte(g)?.dia).toBe(2));
   it('sem interação, sem destaque', () => { const z = grade([], PESOS_PADRAO); expect([pico(z), faixaForte(z), diaForte(z)]).toEqual([null, null, null]); });
+});
+
+describe('um dia', () => {
+  it('a média pede uma semana de leitura', () => {
+    expect(mediaDiaria(Array(7).fill({ curtidas: 10 }), PESOS_PADRAO)).toBe(10); expect(mediaDiaria([...Array(6).fill({ curtidas: 10 }), {}], PESOS_PADRAO)).toBeNull();
+  });
+  it('quanto cada tipo pesa', () => { expect(mistura({ curtidas: 4, compartilhamentos: 1 }, PESOS_PADRAO)).toEqual({ curtidas: .5, comentarios: 0, salvos: 0, compartilhamentos: .5 }); expect(mistura({ curtidas: 0 }, PESOS_PADRAO)).toBeNull(); });
+  it('o tipo acima do normal, só quando passa', () => {
+    expect(tipoAcima({ curtidas: 4, compartilhamentos: 1 }, [{ curtidas: 12, compartilhamentos: 1 }], PESOS_PADRAO)).toEqual({ tipo: 'compartilhamentos', parte: .5, media: .25 });
+    expect(tipoAcima({ curtidas: 4 }, [{ curtidas: 9 }], PESOS_PADRAO)).toBeNull(); expect(tipoAcima({ curtidas: 4 }, [], PESOS_PADRAO)).toBeNull();
+  });
+  it('de onde veio: os maiores, e o resto num só', () => {
+    const o = origemDoDia([{ curtidas: 30 }, { curtidas: 60 }, { curtidas: 0 }, { curtidas: 1 }], 200, PESOS_PADRAO, 4);
+    expect(o.posts.map(p => p.v)).toEqual([60, 30]); expect(o.resto).toBe(110);
+    expect(origemDoDia([{ curtidas: 30 }], 10, PESOS_PADRAO).resto).toBe(0);
+  });
+  it('a posição no mês', () => expect([posicao(9, [9, 4, null]), posicao(4, [9, 4, 4])]).toEqual([1, 2]));
+});
+
+describe('o formato', () => {
+  it('o que a Meta diz vale mais que o planejado', () => {
+    expect([formatoDe({ produto: 'REELS', tipo: 'VIDEO', formato: 'imagem' }), formatoDe({ produto: 'STORY', tipo: 'IMAGE' }), formatoDe({ produto: 'FEED', tipo: 'CAROUSEL_ALBUM' }), formatoDe({ produto: 'FEED', tipo: 'VIDEO' }), formatoDe({ produto: 'FEED', tipo: 'IMAGE' })]).toEqual(['reels', 'stories', 'carrossel', 'video', 'imagem']);
+    expect([formatoDe({ formato: 'carrossel' }), formatoDe({ formato: 'documento' }), formatoDe({})]).toEqual(['carrossel', 'outro', 'outro']);
+  });
+  it('e os grupos do analytics', () => expect(['imagem', 'reels_video', 'feed_carousel_album', 'story_image'].map(formatoDoGrupo)).toEqual(['imagem', 'reels', 'carrossel', 'stories']));
+  it('a legenda só traz o que aparece, sempre na mesma ordem', () => { const l = legenda(['reels', 'imagem', 'reels']); expect(l.match(/<\/i>[^<]+/g)).toEqual(['</i>Imagem', '</i>Reels']); expect(legenda([])).toBe(''); });
 });
 
 describe('as primeiras 12 horas', () => {
