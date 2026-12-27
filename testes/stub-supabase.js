@@ -300,7 +300,7 @@ export function createClient(){
     rpc: async (nome, args) => {
       anota('__rpcs', { nome, p: args?.p ?? args });
       /* as leituras do Instagram fazem conta: cada uma chega numa tarefa própria, como na rede. Juntas, contariam como trabalho da tela */
-      if (/^studio_(ig_|cronograma)/.test(nome)) await new Promise(ok => setTimeout(ok));
+      if (/^studio_(ig_|cronograma)/.test(nome) && !/_(vincular|salvar)$/.test(nome)) await new Promise(ok => setTimeout(ok));
       const f = RPCS_EXTRA[nome] || RPCS[nome];
       if (!f) return { data: null, error: { message: `function public.${nome}() does not exist`, code: '42883' } };
       return f(args || {});
