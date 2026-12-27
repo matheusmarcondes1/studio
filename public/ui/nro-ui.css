@@ -952,13 +952,13 @@ n-barrinhas canvas{position:absolute;inset:0;width:100%;height:100%}
 .n-inst-tx{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:10px;line-height:1.3}
 .n-inst-tx span{font-size:var(--t-menor);color:var(--tinta-2)}
 .n-inst-tx b{grid-row:2;font:300 var(--t-2)/1.05 var(--f-titulo);letter-spacing:-.035em;color:var(--tinta);white-space:nowrap}
-.n-inst-tx b small{margin-left:.18em;font-size:.5em;letter-spacing:0;color:var(--tinta-3)}
+.n-inst-tx b small{margin-left:.18em;font-size:.5em;letter-spacing:0;color:var(--tinta-3)} /* auditar: ok, a unidade é metade do número, que cresce com o mostrador */
 .n-inst-tx em{grid-row:2;grid-column:2;font-style:normal;font-size:var(--t-nota);color:var(--tinta-3);text-align:right}
 .n-inst[data-tom="atencao"] .n-inst-tx b{color:var(--atencao)}.n-inst[data-tom="erro"] .n-inst-tx b{color:var(--erro)}
 .n-inst.arco{position:relative;display:grid;container-type:inline-size}
 .n-inst.arco>*{grid-area:1/1}
-.n-inst.arco .n-inst-tx{align-self:end;display:flex;flex-direction:column;align-items:center;gap:1px;padding-bottom:4%;text-align:center}
-.n-inst.arco .n-inst-tx b{order:-1;font-size:clamp(20px,20cqw,56px)}
+.n-inst.arco .n-inst-tx{align-self:end;display:flex;flex-direction:column;align-items:center;gap:1px;padding-bottom:4%;text-align:center} /* auditar: ok, o número fica no centro do mostrador */
+.n-inst.arco .n-inst-tx b{order:-1;font-size:clamp(20px,20cqw,56px)} /* auditar: ok, o número acompanha o diâmetro do mostrador */
 /* os gráficos de sempre, em traços: data-grafico="barrinhas" no <html> vale para o sistema inteiro; a classe tq, para um */
 :is([data-grafico="barrinhas"],.tq) .n-g-eixo span::after{display:none}
 :is([data-grafico="barrinhas"],.tq) .n-g-col{position:relative}
