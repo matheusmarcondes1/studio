@@ -8,6 +8,7 @@ import { jpegDePublicacao } from '../instagram/jpeg';
 registrarTela('', { secao: '', desenha: async () => (await import('./inicio')).telaInicio() });
 registrarTela('publicados', { secao: 'publicados', desenha: async () => (await import('./publicados')).telaPublicados() });
 registrarTela('analytics', { secao: 'analytics', desenha: async () => (await import('./analytics')).telaAnalytics() });
+registrarTela('interacoes', { secao: 'interacoes', desenha: async () => (await import('./interacoes')).telaInteracoes() });
 registrarTela('feed', { secao: 'feed', desenha: async () => (await import('./feed')).telaFeed() });
 /* o banco de imagens (1.3.0): a galeria é nova; a avaliação, a de sempre (legado) */
 registrarTela('banco', { secao: 'banco', desenha: async (rt) => rt.sub === 'avaliar' ? legado('banco').desenha(rt) : (await import('./banco')).telaBanco() });
@@ -23,6 +24,8 @@ Object.assign(window, {
   /* as versões e os comentários na arte (1.4.0), na página da publicação */
   painelRevisao: async (pub: Parameters<typeof import('./revisao').painelRevisao>[0], el: HTMLElement) =>
     (await import('./revisao')).painelRevisao(pub, el),
+  /* o que saiu na data (1.10.0), na barra do calendário (legado) */
+  calPrazo: async () => (await import('./satisfacao')).calPrazo(),
   /* o kit para montar o vídeo (1.6.0), na página da publicação */
   painelKit: async (pub: Parameters<typeof import('../exportar/kit').painelKit>[0], el: HTMLElement) => (await import('../exportar/kit')).painelKit(pub, el),
   /* editar fora (1.5.0): o Figma e o Canva, na página da publicação */

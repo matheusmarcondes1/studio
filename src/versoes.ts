@@ -7,6 +7,25 @@
 export interface Nota { versao: string; data: string; titulo: string; itens: string[] }
 
 export const NOTAS: Nota[] = [
+  { versao: '1.10.0', data: 'dezembro de 2026', titulo: 'Satisfação e tendência nos indicadores', itens: [
+    'Início, Interações, Analytics e Calendário: um <b>rosto</b> ao lado de cada indicador, verde quando ele alcança a meta e vermelho quando fica abaixo. A seta mostra se subiu ou caiu desde o período anterior.',
+    'A <b>meta</b> é a mediana dos períodos do mesmo tamanho nos últimos 12 meses. O último post se compara com os outros no mesmo tempo no ar. Com menos de dois períodos de histórico, o rosto fica neutro.',
+    'O rosto abre a <b>análise</b>: o valor contra a meta, a série inteira, as outras bases (90 dias, período anterior, um ano antes e o melhor período) e os posts que mais pesaram.',
+    'Dois indicadores novos: <b>No prazo</b>, o que saiu no dia marcado ou até 2 horas da hora marcada, e <b>Posts por semana</b>. Os dois funcionam sem conta do Instagram.',
+    'A leitura diária do Instagram passa a buscar os dias e os posts antigos que a Meta ainda guarda: até 90 dias da conta e 2 anos de posts.',
+    'Precisa da migração <code>db/studio-1.10.0_tendencias.sql</code> e da Edge Function <code>studio-instagram</code> atualizada.'
+  ] },
+  { versao: '1.9.0', data: 'dezembro de 2026', titulo: 'Interface do SOMA e gráficos em barrinhas', itens: [
+    'Menu, busca, conta, janelas e avisos iguais aos do SOMA, em tema claro e escuro.',
+    'Início: o caminho das peças da ideia à conta, com um traço por peça. O que venceu e o que espera a sua aprovação aparecem em outra cor.',
+    'Início, Analytics, Publicados e Prévia do feed: cada número com o gráfico ao lado e a tabela em <b>Ver os números</b>.',
+    '<b>Interações</b>, em Desempenho: o mês num calendário, com o raio de cada dia na medida das curtidas, comentários, salvamentos e compartilhamentos, cada tipo com o seu peso; o relatório do dia, ao clicar nele, com o que saiu, a agenda da equipe, as horas, de que posts vieram as interações e os números da conta contra a média; a semana hora a hora, com a hora em que cada post saiu; e as curtidas por minuto nas primeiras 12 horas de cada post.',
+    'Cada <b>formato</b> tem a sua cor em Interações, Publicados, Analytics e no início: azul é imagem, amarelo é carrossel, rosa é reels e lilás é stories.',
+    'Quadro: quantas peças vencem, esperam e estão sem data, e um traço por cartão na cor do pilar.',
+    'Zoom com os dedos liberado no celular, texto de 12 px para cima e o nome da tela na aba do navegador.',
+    'As peças do criador saem iguais às da 1.6.0.',
+    'A tela Interações precisa da migração <code>db/studio-1.9.0_interacoes.sql</code>.'
+  ] },
   { versao: '1.6.0', data: 'dezembro de 2026', titulo: 'O kit para montar vídeos', itens: [
     'Nas publicações de Reels e de vídeo, o painel <b>O kit para montar o vídeo</b>: o roteiro (um take por linha, “título — fala”), as barras de nome, os vídeos e a trilha escolhidos no banco, a orientação e o tema.',
     '<b>Baixar o kit</b>: um ZIP com a capa, a cartela de cada take, as barras de nome em PNG transparente, a tela de encerramento, o sting da marca na orientação certa, os vídeos e a trilha do banco, a legenda em <code>.srt</code> (o tempo estimado pela fala), o roteiro, os créditos e as licenças, e um LEIAME com a ordem de montagem.',

@@ -133,13 +133,14 @@ function stNaoAchou(cod){
 /* nível 1 do Studio: o seletor segmentado, como em todo espaço */
 function stNav(atual){
   const n = studioM.pubs.filter(stEsperaMim).length;
+  contarNoMenu('quadro', n, 'esperando a sua aprovação');
   const it = [['', 'Quadro'], ['calendario', 'Calendário'], ['ideias', 'Ideias'], ['criar', 'Criar'], ['modelos', 'Modelos'], ['banco', 'Banco de imagens'], ['config', 'Configurações']];
   return `<nav class="nav1" aria-label="Studio">${it.map(([k, l]) =>
     `<a href="#/${k || 'quadro'}" class="${atual === k ? 'on' : ''}">${l}${k === '' && n
       ? ` <span class="n sua" title="Esperando a sua aprovação">${n}</span>` : ''}</a>`).join('')}</nav>`;
 }
-function stTopo(titulo, lead, acoes){
-  return cabecalho({ espaco:'Studio', titulo, lead,
+function stTopo(titulo, lead, acoes, info){
+  return cabecalho({ espaco:'Studio', titulo, info, lead,
     acoes: acoes ?? [`<button class="btn ghost" onclick="stModalIdeia()">${ic('lampada')} Nova ideia</button>`,
       `<button class="btn ghost" onclick="stModalArtes()">${ic('subir')} Subir artes prontas</button>`,
       `<a class="btn solid" href="#/criar">${ic('plus')} Criar publicação</a>`] });
@@ -155,6 +156,11 @@ function stFiltradas(){
     && (!f.quem || p.responsavel === stEu() || p.criado_por === stEu())
     && (!q || norm([p.codigo, p.titulo, p.categoria && studioTipo(p.categoria)?.[1]].join(' ')).includes(q)));
 }
+/* os quatro números do quadro, cada um em tantos traços quantas são as peças abertas */
+function stResumo(l, abertas){
+  const casas = Math.max(12, abertas);
+  return `<div class="st-resumo">${l.map(([n, nome, tom]) => `<div class="st-num"${n ? '' : ' data-zero'}><b>${n}</b> <span>${esc(nome)}</span>${UI.barrinhas({ forma:'regua', v:n, ate:casas, casas, tom, altura:14 })}</div>`).join('')}</div>`;
+}
 async function stQuadro(){
   const f = studioM.filtro;
   const vis = stFiltradas();
@@ -164,13 +170,10 @@ async function stQuadro(){
   const nAtras = vis.filter(stAtrasada).length;
   const nMim = vis.filter(stEsperaMim).length;
   const redesUsadas = [...new Set(studioM.pubs.flatMap(p => p.redes || []))].filter(r => STUDIO_REDES[r]);
-  $('#main').innerHTML = `${stTopo('Quadro de publicações', `${dica('Arraste o cartão para mudar de coluna. “Pronta para publicar” só pela aprovação.')}`)}
+  $('#main').innerHTML = `${stTopo('Quadro de publicações', '', undefined, 'Arraste o cartão para mudar de coluna. “Pronta para publicar” só pela aprovação.')}
     ${stNav('')}
-    <div class="st-resumo">
-      <span class="st-num"><b>${nSemana}</b> nos próximos 7 dias</span>
-      <span class="st-num${nMim ? ' vez' : ''}"><b>${nMim}</b> esperando a sua aprovação</span>
-      <span class="st-num${nAtras ? ' atras' : ''}"><b>${nAtras}</b> com a data vencida</span>
-      <span class="st-num"><b>${vis.filter(p => !p.data_publicacao && p.status !== 'publicada').length}</b> sem data</span></div>
+    ${stResumo([[nSemana, 'nos próximos 7 dias', 'gr-forte'], [nMim, 'esperando a sua aprovação', 'atencao'], [nAtras, 'com a data vencida', 'erro'],
+      [vis.filter(p => !p.data_publicacao && p.status !== 'publicada').length, 'sem data', 'gr-fraco']], vis.filter(p => p.status !== 'publicada').length)}
     <div class="filtros kb-filtros">
       <div class="seg" role="group" aria-label="Rede"><button class="${!f.rede ? 'on' : ''}" onclick="studioM.filtro.rede='';stQuadro()">Todas</button>
         ${redesUsadas.map(r => `<button class="${f.rede === r ? 'on' : ''}" onclick="studioM.filtro.rede='${r}';stQuadro()">${esc(STUDIO_REDES[r].l)}</button>`).join('')}</div>
@@ -202,6 +205,7 @@ function stColuna(st, vis){
   return `<div class="kb-col st-col" data-st="${st}" ondragover="event.preventDefault();this.classList.add('sobre')"
       ondragleave="this.classList.remove('sobre')" ondrop="stSoltar(event,'${st}')">
     <header title="${esc(def[2])}"><span><i class="st-pt" style="background:${ST_COR_STATUS[st]}"></i> ${esc(def[1])}</span><span class="n">${total}</span></header>
+    ${total ? `<div class="st-tracos" aria-hidden="true">${itens.map(p => `<i${STUDIO_PILARES[p.pilar] ? ` style="--dado:${STUDIO_PILARES[p.pilar][2]}"` : ''}></i>`).join('')}</div>` : ''}
     <div class="kb-itens">${itens.map(stCartao).join('') || `<div class="kb-vazio">${st === 'ideia' ? 'Nenhuma ideia guardada.' : st === 'aprovacao' ? 'Nada esperando aprovação.' : 'Vazio.'}</div>`}
       ${st === 'publicada' && total > 12 ? `<button class="kb-add" onclick="studioM.verPublicadas=!studioM.verPublicadas;stQuadro()">${studioM.verPublicadas ? 'Mostrar só as recentes' : `Ver as ${total} publicadas`}</button>` : ''}</div>
     ${st === 'ideia' ? `<button class="kb-add" onclick="stModalIdeia()">${ic('plus')} Nova ideia</button>` : ''}
@@ -430,6 +434,7 @@ function stCalendario(){
       <button class="btn ghost mini" onclick="studioM.cal={ano:new Date().getFullYear(),mes:new Date().getMonth()};stCalendario()">Hoje</button>
       <span class="cal-nav">${ibtn('back', 'Mês anterior', 'stMes(-1)', 'sm')}${ibtn('chevron', 'Próximo mês', 'stMes(1)', 'sm')}</span>
       <h2 class="cal-tit">${maiuscula(MESES_LONGOS[mes])} de ${ano}</h2>
+      <span class="cal-prazo" id="cal-prazo"></span>
       <span class="cal-dir">${dica('Arraste uma publicação para mudar a data. Na véspera, o responsável recebe um lembrete por e-mail.')}
         <span class="seg" role="group" aria-label="Rede"><button class="${!f.rede ? 'on' : ''}" onclick="studioM.filtro.rede='';stCalendario()">Todas</button>
         ${redesUsadas.map(r => `<button class="${f.rede === r ? 'on' : ''}" onclick="studioM.filtro.rede='${r}';stCalendario()">${esc(STUDIO_REDES[r].l)}</button>`).join('')}</span></span>
@@ -444,6 +449,7 @@ function stCalendario(){
           || '<p class="small muted">Nenhuma.</p>'}
       </aside>
     </div>`;
+  calPrazo();
   const abrir = id => { const p = studioM.pubs.find(x => x.id === id); if (p) location.hash = '#/' + p.codigo; };
   calMesLigar('studio', { item: abrir, soltar: (id, iso) => stMudarData(id, iso) });
   const sd = $('#st-semdata');

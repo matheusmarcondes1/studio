@@ -7,6 +7,7 @@
    Studio. O token vai direto para a Edge Function, que o guarda no
    Vault: ele não fica no navegador nem em tabela que alguém leia.
    ============================================================ */
+import { regua, fmt } from '../graficos/graficos';
 import { $, esc, ic, toast, confirma, fmtDT } from '../nucleo/soma.js';
 import { souAdmin, podeAprovarStudio, podeGerirStudio, carregarStudioConfig } from '../nucleo/casca';
 import { state, sb } from '../nucleo/estado';
@@ -29,7 +30,14 @@ export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
   const gestao = podeGerirStudio();
   el.innerHTML = `<div class="int-grade">
     <section class="card int-conta">${i ? conectada(i) : desconectada()}</section>
-    <section class="card int-pub"><h3>${ic('raio')} A publicação automática</h3>
+    <section class="card"><h3>Execuções</h3>
+      ${(r.execucoes || []).length ? `<ul class="int-exec">${r.execucoes.map(x => `<li><span class="pill ${x.status === 'ok' ? 'p-ok' : x.status === 'rodando' ? '' : 'p-bad'}">${esc(x.status)}</span>
+        <span>${esc(x.acao)}${x.detalhe?.escopo ? ' (' + esc(String(x.detalhe.escopo)) + ')' : ''}, ${esc(x.origem === 'relogio' ? 'pelo relógio' : 'pela tela')}</span>
+        <span class="small muted">${esc(fmtDT(x.inicio))}</span>${x.detalhe?.erro ? `<span class="small int-erro">${esc(String(x.detalhe.erro))}</span>` : ''}</li>`).join('')}</ul>`
+        : '<p class="small muted">Nenhuma ainda. O relógio do banco coleta todo dia às 6h10 e de hora em hora os posts das últimas 48 horas.</p>'}
+      <p class="small muted">O passo a passo para criar o app da Meta e gerar o token está em <a href="${DOC_META}" target="_blank" rel="noopener">docs/meta-app.md</a>.</p>
+    </section>
+    <section class="card int-pub"><h3>${ic('raio')} Publicação automática</h3>
       <p class="small muted">Na data marcada, o Studio publica sozinho no Instagram o que está em <b>Pronta para publicar</b>. Só a versão aprovada sai; mexer depois da aprovação devolve para aprovação.</p>
       <label class="cr-chave"><input type="checkbox" id="int-auto" ${cfg.publicacao_auto !== false ? 'checked' : ''} ${gestao ? '' : 'disabled'} onchange="intCfg()">
         Ligada: o Studio publica sozinho (desligada, nada sai sozinho; o lembrete da véspera continua)</label>
@@ -37,14 +45,7 @@ export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
         Ensaio: a Meta confere a arte e a legenda, mas nada é publicado (use na conta de teste, antes da primeira publicação real)</label>
       ${gestao ? '' : '<p class="mini muted">Quem muda é a gestão do Studio.</p>'}
     </section>
-    <section class="card int-figma" id="int-figma"><div class="carregando"><span class="spin"></span></div></section>
-    <section class="card"><h3>As últimas execuções</h3>
-      ${(r.execucoes || []).length ? `<ul class="int-exec">${r.execucoes.map(x => `<li><span class="pill ${x.status === 'ok' ? 'p-ok' : x.status === 'rodando' ? '' : 'p-bad'}">${esc(x.status)}</span>
-        <span>${esc(x.acao)}${x.detalhe?.escopo ? ' (' + esc(String(x.detalhe.escopo)) + ')' : ''}, ${esc(x.origem === 'relogio' ? 'pelo relógio' : 'pela tela')}</span>
-        <span class="small muted">${esc(fmtDT(x.inicio))}</span>${x.detalhe?.erro ? `<span class="small int-erro">${esc(String(x.detalhe.erro))}</span>` : ''}</li>`).join('')}</ul>`
-        : '<p class="small muted">Nenhuma ainda. O relógio do banco coleta todo dia às 6h10 e de hora em hora os posts das últimas 48 horas.</p>'}
-      <p class="small muted">O passo a passo para criar o app da Meta e gerar o token está em <a href="${DOC_META}" target="_blank" rel="noopener">docs/meta-app.md</a>.</p>
-    </section></div>`;
+    <section class="card int-figma" id="int-figma"><div class="carregando"><span class="spin"></span></div></section></div>`;
   /* o Figma (1.5.0) */
   const fig = $('#int-figma'); if (fig) (await import('./fora')).cartaoFigma(fig);
 }
@@ -52,9 +53,11 @@ export async function cfgIntegracoes(el: HTMLElement): Promise<void> {
 function conectada(i: Integracao): string {
   const vence = i.token_expira_em ? Math.round((new Date(i.token_expira_em).getTime() - Date.now()) / 86400e3) : null;
   return `<h3>${ic('instagram')} Instagram conectado</h3>
+    ${vence != null ? `<div class="int-medidas">${UI.instrumento({ rotulo: 'Token', valor: Math.max(0, vence), un: vence === 1 ? 'dia' : 'dias', tom: vence <= 7 ? 'erro' : vence <= 14 ? 'atencao' : '', grafico: regua(Math.max(0, vence), 60, { casas: 60, inverso: true, zonas: [[14, 'atencao'], [7, 'erro']], altura: 18, rotulo: `O token vence em ${vence} de 60 dias` }) })}
+      ${UI.instrumento({ rotulo: 'Seguidores', valor: fmt(i.seguidores), grafico: '' })}</div>` : ''}
     <dl class="spec">
       <div><dt>Conta</dt><dd>@${esc(i.usuario || '')}${i.nome ? ', ' + esc(i.nome) : ''}</dd></div>
-      <div><dt>Seguidores</dt><dd class="num">${esc(i.seguidores ?? '—')}</dd></div>
+      ${vence == null ? `<div><dt>Seguidores</dt><dd class="num">${esc(i.seguidores ?? '—')}</dd></div>` : ''}
       <div><dt>Caminho</dt><dd>${i.caminho === 'facebook_login' ? 'Login do Facebook (usuário do sistema do portfólio)' : 'Login do Instagram'}</dd></div>
       <div><dt>Token</dt><dd>${vence == null ? 'não vence' : vence > 0 ? `vence em ${vence} ${vence === 1 ? 'dia' : 'dias'} (renovado toda segunda)` : '<b>venceu</b>: conecte de novo'}</dd></div>
       <div><dt>Última coleta</dt><dd>${esc(i.ultima_sincronizacao ? fmtDT(i.ultima_sincronizacao) : 'ainda nenhuma')}</dd></div>

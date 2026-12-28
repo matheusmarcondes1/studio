@@ -5,7 +5,8 @@
    A conta do Instagram da equipe, pela API oficial da Meta: conectar
    (o token vai para o Vault), ler os números (a conta, os posts, o
    público) e, desde a 1.2.0, publicar o que foi aprovado, na hora
-   marcada. Desde a 1.5.0, também o Figma: o token pessoal no Vault e
+   marcada. Desde a 1.10.0, a coleta diária busca também um lote do
+   passado, de onde saem as metas dos indicadores. Desde a 1.5.0, também o Figma: o token pessoal no Vault e
    "Puxar do Figma" (PARTE 4).
 
    Chamadas aceitas (POST, corpo JSON, { "acao": … }):
@@ -164,6 +165,37 @@ export function escolherMidias(midias: MidiaIG[], agora: Date, escopo: Escopo): 
   return midias.filter(m => idade(m) <= 30 * 24);
 }
 
+/* ---------------- o passado (1.10.0) ----------------
+   A meta de cada indicador é a mediana do histórico, e a primeira coleta
+   só traz 30 dias. A coleta diária do relógio termina com um lote do
+   passado, até a Meta parar de responder. O que ela guarda: as métricas da
+   conta por 90 dias, as dos posts por 2 anos. Os dias são pedidos além
+   dos 90 enquanto vier resposta; depois de "vazios" dias seguidos sem
+   nada, a busca acaba. */
+export const PASSADO = { dias: 30, posts: 50, vazios: 5, guardaConta: 90, limite: 730, segundos: 45 };
+/* os próximos dias a pedir: primeiro os buracos (dias em que a coleta não
+   rodou), que somem da Meta antes; depois os mais antigos que o primeiro lido */
+export function diasDoPassado(lidos: string[], ontem: string, desde: string | null, acabou: boolean, lote = PASSADO.dias): { buracos: string[]; antigos: string[] } {
+  if (!lidos.length) return { buracos: [], antigos: [] };
+  const tem = new Set(lidos), primeiro = lidos.reduce((a, b) => a < b ? a : b);
+  const buracos: string[] = [], antigos: string[] = [];
+  for (let d = ontem, k = 0; d > primeiro && k < PASSADO.guardaConta && buracos.length < lote; d = somarDias(d, -1), k++) if (!tem.has(d)) buracos.push(d);
+  const limite = somarDias(ontem, -PASSADO.limite);
+  if (!acabou) for (let d = somarDias(desde && desde < primeiro ? desde : primeiro, -1); d >= limite && buracos.length + antigos.length < lote; d = somarDias(d, -1)) antigos.push(d);
+  return { buracos, antigos };
+}
+/* os totais que se podem pedir para uma janela que termina em dia: só os que
+   cabem inteiros no que a Meta guarda, ou o total voltaria menor do que foi */
+export function periodosDoDia(dia: string, ontem: string): number[] {
+  const primeiro = somarDias(ontem, 1 - PASSADO.guardaConta);
+  return [7, 14, 30].filter(n => somarDias(dia, 1 - n) >= primeiro);
+}
+/* um dia sem resposta. Passados os 90 dias, tudo zero é falta de dado, e não um dia parado */
+export function diaVazio(linha: Record<string, unknown>, dia: string, ontem: string): boolean {
+  const v = Object.values(linha).filter(x => typeof x === "number");
+  return !v.length || (dia <= somarDias(ontem, -PASSADO.guardaConta) && v.every(x => x === 0));
+}
+
 /* O que um erro da Graph API quer dizer, para quem vai ler a tela. */
 export interface ErroGraph { tipo: "token" | "limite" | "metrica" | "permissao" | "midia" | "outro"; codigo?: number; mensagem: string }
 export function classificarErro(json: unknown, status = 400): ErroGraph {
@@ -318,7 +350,9 @@ async function identificar(req: Request): Promise<Chamador | null> {
 }
 
 /* ---------------- a Meta ---------------- */
-interface Integracao { rede: string; caminho: Caminho; conta_id: string | null; usuario: string | null; token_expira_em: string | null }
+interface Integracao { rede: string; caminho: Caminho; conta_id: string | null; usuario: string | null; token_expira_em: string | null;
+  /* 1.10.0: até onde a busca do passado chegou. Sem a migração, não vêm */
+  historico_desde?: string | null; historico_fim?: string | null; historico_posts_desde?: string | null; historico_posts_fim?: string | null }
 class FalhaGraph extends Error { constructor(public erro: ErroGraph) { super(erro.mensagem); } }
 async function graph<T>(caminho: Caminho, token: string, metodo: "GET" | "POST", rota: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
   const u = new URL(rota.startsWith("http") ? rota : baseGraph(caminho, CFG.versao) + rota);
@@ -424,8 +458,9 @@ async function renovar() {
 }
 
 interface MidiaCompleta extends MidiaIG { caption?: string; permalink?: string; thumbnail_url?: string; media_url?: string; like_count?: number; comments_count?: number; children?: { data?: unknown[] } }
+const CAMPOS_MIDIA = "id,caption,media_type,media_product_type,permalink,timestamp,thumbnail_url,media_url,like_count,comments_count,children{id}";
 async function listarMidias(i: Integracao, token: string, conta: string, maximo: number): Promise<MidiaCompleta[]> {
-  const campos = "id,caption,media_type,media_product_type,permalink,timestamp,thumbnail_url,media_url,like_count,comments_count,children{id}";
+  const campos = CAMPOS_MIDIA;
   const out: MidiaCompleta[] = [];
   let pagina: { data?: MidiaCompleta[]; paging?: { next?: string } } | null =
     await graph(i.caminho, token, "GET", `${conta}/media`, { fields: campos, limit: Math.min(50, maximo) });
@@ -438,6 +473,100 @@ async function listarMidias(i: Integracao, token: string, conta: string, maximo:
   const st = await graph<{ data?: MidiaCompleta[] }>(i.caminho, token, "GET", `${conta}/stories`, { fields: campos }).catch(() => ({ data: [] }));
   for (const s of st.data ?? []) out.push({ ...s, media_product_type: "STORY" });
   return out.slice(0, maximo + (st.data?.length ?? 0));
+}
+
+const COLUNA_PERIODO = { reach: "alcance", views: "visualizacoes", accounts_engaged: "contas_engajadas", total_interactions: "interacoes" };
+const linhaDaMidia = (m: MidiaCompleta, agora: Date) => ({
+  media_id: m.id, tipo: m.media_type ?? null, produto: m.media_product_type ?? null, link: m.permalink ?? null,
+  legenda: m.caption ?? null, publicado_em: m.timestamp ?? null, miniatura: m.thumbnail_url ?? null, media_url: m.media_url ?? null,
+  filhos: m.children?.data?.length ?? null, curtidas: m.like_count ?? null, comentarios: m.comments_count ?? null, atualizado_em: agora.toISOString() });
+/* as métricas de um post, agora. Um post sem elas (antigo demais, ou de antes
+   de a conta ser profissional) não derruba a coleta: volta nulo */
+async function lerMidia(i: Integracao, token: string, m: MidiaIG, agora: Date): Promise<Record<string, unknown> | null> {
+  try {
+    const t = await insights(i.caminho, token, `${m.id}/insights`, metricasDaMidia(m.media_product_type, m.media_type), {},
+      "midia:" + String(m.media_product_type || m.media_type || "FEED").toUpperCase());
+    const horas = m.timestamp ? Math.max(0, Math.round((agora.getTime() - new Date(m.timestamp).getTime()) / 3600e3)) : null;
+    return { media_id: m.id, coletado_em: agora.toISOString(), horas, ...lerMetricasMidia(t) };
+  } catch (e) {
+    if (e instanceof FalhaGraph && ["token", "limite"].includes(e.erro.tipo)) throw e;
+    return null;
+  }
+}
+
+/* Um lote do passado (1.10.0). Cada parte guarda onde parou: a execução do dia
+   seguinte continua dali. O limite de chamadas da Meta interrompe o lote, e o
+   que já veio fica; só o token vencido é erro da coleta. */
+async function buscarPassado(i: Integracao, token: string, conta: string, ontem: string, agora: Date): Promise<Record<string, unknown>> {
+  if (i.historico_desde === undefined) return {};   /* a 1.10.0 ainda não foi aplicada */
+  const fim = Date.now() + PASSADO.segundos * 1000, r: Record<string, unknown> = {}, rota = `${conta}/insights`;
+  const parou = (e: unknown) => { if (e instanceof FalhaGraph && e.erro.tipo === "token") throw e; r.passado = e instanceof FalhaGraph && e.erro.tipo === "limite" ? "limite" : "erro"; };
+  /* um pedido que a Meta recusa pela data é um dia sem resposta; o limite e o token sobem */
+  const brando = async <T,>(p: Promise<T>, vazio: T): Promise<T> => { try { return await p; } catch (e) { if (e instanceof FalhaGraph && !["token", "limite"].includes(e.erro.tipo)) return vazio; throw e; } };
+
+  const lidos = (await ler<{ dia: string }>("studio_ig_conta_dia?select=dia&order=dia.desc&limit=1000")).map(x => x.dia);
+  const { buracos, antigos } = diasDoPassado(lidos, ontem, i.historico_desde, !!i.historico_fim);
+  const metricas = Object.keys(METRICAS_CONTA).filter(m => !RECUSADAS.has("conta:" + m));
+  const linhas: Record<string, unknown>[] = [], periodos: Record<string, unknown>[] = [];
+  let desde: string | null = null, vazios = 0;
+  try {
+    for (const dia of [...buracos, ...antigos]) {
+      if (Date.now() > fim) { r.passado = "tempo"; break; }
+      const um = { period: "day", metric_type: "total_value", since: inicioDoDia(dia), until: inicioDoDia(somarDias(dia, 1)) };
+      const [totais, seguiram, ...janelas] = await Promise.all([
+        brando(insights(i.caminho, token, rota, metricas, um, "passado"), { data: [] }).then(t => lerTotais(t, METRICAS_CONTA)),
+        brando(insights(i.caminho, token, rota, ["follows_and_unfollows"], { ...um, breakdown: "follow_type" }, "passado"), { data: [] }).then(lerSeguiram),
+        ...periodosDoDia(dia, ontem).map(async n => ({ dias: n, ate: dia, ...lerTotais(await brando(insights(i.caminho, token, rota, METRICAS_PERIODO,
+          { period: "day", metric_type: "total_value", since: inicioDoDia(somarDias(dia, 1 - n)), until: inicioDoDia(somarDias(dia, 1)) }, "passado"), { data: [] }), COLUNA_PERIODO) }))]);
+      const vazio = diaVazio({ ...totais, ...seguiram }, dia, ontem);
+      if (!vazio) {
+        linhas.push({ dia, ...totais, ...seguiram, coletado_em: agora.toISOString() });
+        for (const j of janelas) if ((j as { alcance?: number | null }).alcance != null) periodos.push({ ...j, coletado_em: agora.toISOString() });
+      } else if (buracos.includes(dia)) linhas.push({ dia, coletado_em: agora.toISOString() });   /* já pedido: não se pede de novo */
+      if (antigos.includes(dia)) {
+        vazios = vazio ? vazios + 1 : 0;
+        if (vazios >= PASSADO.vazios) { r.passado = "acabou"; break; }
+        if (!vazio) desde = dia;
+      }
+    }
+  } catch (e) { parou(e); }
+  /* cada linha com as mesmas colunas: o PostgREST recusa um lote desigual */
+  const colunas = [...new Set(linhas.flatMap(l => Object.keys(l)))];
+  await gravar("studio_ig_conta_dia", linhas.map(l => Object.fromEntries(colunas.map(c => [c, l[c] ?? null]))), "dia");
+  const colunasP = [...new Set(periodos.flatMap(l => Object.keys(l)))];
+  await gravar("studio_ig_conta_periodos", periodos.map(l => Object.fromEntries(colunasP.map(c => [c, l[c] ?? null]))), "dias,ate");
+  const acabou = r.passado === "acabou" || (!i.historico_fim && !r.passado && lidos.length > 0 && !antigos.length && !buracos.length);
+  if (desde || acabou) await mudar("studio_integracoes", "rede=eq.instagram", { ...(desde ? { historico_desde: desde } : {}), ...(acabou ? { historico_fim: agora.toISOString() } : {}) });
+  r.dias_antigos = linhas.length;
+
+  /* os posts mais antigos que o último da lista, até 2 anos */
+  if (r.passado === "limite" || i.historico_posts_fim || Date.now() > fim) return r;
+  try {
+    const maisAntigo = i.historico_posts_desde ?? (await ler<{ publicado_em: string | null }>("studio_ig_midias?select=publicado_em&publicado_em=not.is.null&order=publicado_em.asc&limit=1"))
+      .map(x => x.publicado_em).filter((x): x is string => !!x).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+    if (!maisAntigo) return r;
+    const corte = Date.parse(maisAntigo), limite = agora.getTime() - PASSADO.limite * 86400e3;
+    const pagina = await graph<{ data?: MidiaCompleta[] }>(i.caminho, token, "GET", `${conta}/media`, { fields: CAMPOS_MIDIA, limit: PASSADO.posts, until: Math.floor(corte / 1000) - 1 });
+    const novas = (pagina.data ?? []).filter(m => m.timestamp && Date.parse(m.timestamp) < corte && Date.parse(m.timestamp) >= limite)
+      .sort((a, b) => Date.parse(b.timestamp!) - Date.parse(a.timestamp!));
+    await gravar("studio_ig_midias", novas.map(m => linhaDaMidia(m, agora)), "media_id");
+    const lidas: Record<string, unknown>[] = []; let ultimo: string | null = null, interrompida = false;
+    try {
+      for (let k = 0; k < novas.length; k += 5) {
+        if (Date.now() > fim) { interrompida = true; break; }
+        const grupo = novas.slice(k, k + 5);
+        for (const x of await Promise.all(grupo.map(m => lerMidia(i, token, m, agora)))) if (x) lidas.push(x);
+        ultimo = grupo[grupo.length - 1].timestamp!;
+      }
+    } catch (e) { interrompida = true; parou(e); }
+    const colunasM = [...new Set(lidas.flatMap(l => Object.keys(l)))];
+    await gravar("studio_ig_midia_metricas", lidas.map(l => Object.fromEntries(colunasM.map(c => [c, l[c] ?? null]))), "media_id,coletado_em");
+    const acabaram = !interrompida && novas.length < PASSADO.posts;
+    if (ultimo || acabaram) await mudar("studio_integracoes", "rede=eq.instagram", {
+      ...(ultimo ? { historico_posts_desde: new Date(ultimo).toISOString() } : {}), ...(acabaram ? { historico_posts_fim: agora.toISOString() } : {}) });
+    r.posts_antigos = novas.length;
+  } catch (e) { parou(e); }
+  return r;
 }
 
 export async function sincronizar(escopo: Escopo, origem: string) {
@@ -475,31 +604,17 @@ export async function sincronizar(escopo: Escopo, origem: string) {
       for (const n of [7, 14, 30]) {
         const t = await insights(i.caminho, token, `${p.conta}/insights`, METRICAS_PERIODO,
           { period: "day", metric_type: "total_value", since: inicioDoDia(somarDias(ontem, -n + 1)), until: inicioDoDia(hoje) });
-        periodos.push({ dias: n, ate: ontem, ...lerTotais(t, { reach: "alcance", views: "visualizacoes", accounts_engaged: "contas_engajadas", total_interactions: "interacoes" }), coletado_em: agora.toISOString() });
+        periodos.push({ dias: n, ate: ontem, ...lerTotais(t, COLUNA_PERIODO), coletado_em: agora.toISOString() });
       }
       await gravar("studio_ig_conta_periodos", periodos, "dias,ate"); resumo.periodos = periodos.length;
     }
 
     /* os posts, e as métricas dos escolhidos */
     const midias = await listarMidias(i, token, p.conta, escopo === "tudo" ? 100 : escopo === "diario" ? 60 : 20);
-    await gravar("studio_ig_midias", midias.map(m => ({
-      media_id: m.id, tipo: m.media_type ?? null, produto: m.media_product_type ?? null, link: m.permalink ?? null,
-      legenda: m.caption ?? null, publicado_em: m.timestamp ?? null, miniatura: m.thumbnail_url ?? null, media_url: m.media_url ?? null,
-      filhos: m.children?.data?.length ?? null, curtidas: m.like_count ?? null, comentarios: m.comments_count ?? null, atualizado_em: agora.toISOString(),
-    })), "media_id");
+    await gravar("studio_ig_midias", midias.map(m => linhaDaMidia(m, agora)), "media_id");
     resumo.posts = midias.length;
     const snaps = [];
-    for (const m of escolherMidias(midias, agora, escopo)) {
-      try {
-        const t = await insights(i.caminho, token, `${m.id}/insights`, metricasDaMidia(m.media_product_type, m.media_type), {},
-          "midia:" + String(m.media_product_type || m.media_type || "FEED").toUpperCase());
-        const horas = m.timestamp ? Math.max(0, Math.round((agora.getTime() - new Date(m.timestamp).getTime()) / 3600e3)) : null;
-        snaps.push({ media_id: m.id, coletado_em: agora.toISOString(), horas, ...lerMetricasMidia(t) });
-      } catch (e) {
-        /* um post sem métricas (antigo demais, ou de antes de a conta ser profissional) não derruba a coleta */
-        if (e instanceof FalhaGraph && ["token", "limite"].includes(e.erro.tipo)) throw e;
-      }
-    }
+    for (const m of escolherMidias(midias, agora, escopo)) { const x = await lerMidia(i, token, m, agora); if (x) snaps.push(x); }
     await gravar("studio_ig_midia_metricas", snaps, "media_id,coletado_em"); resumo.metricas = snaps.length;
 
     /* o público: na primeira vez e às segundas */
@@ -516,8 +631,10 @@ export async function sincronizar(escopo: Escopo, origem: string) {
 
     await rpc("studio_ig_ligar_midias");
     await mudar("studio_integracoes", "rede=eq.instagram", { ultima_sincronizacao: agora.toISOString(), ultimo_erro: null, ultimo_erro_em: null });
-    await rpc("studio_ig_execucao_fim", { p_id: exec, p_status: "ok", p_detalhe: { escopo, ...resumo, recusadas: [...RECUSADAS] } });
-    return { status: "ok", ...resumo };
+    /* o passado, só pelo relógio: quem aperta Atualizar espera só o de hoje */
+    const antigo = escopo !== "recentes" && origem === "relogio" ? await buscarPassado(i, token, p.conta, ontem, agora) : {};
+    await rpc("studio_ig_execucao_fim", { p_id: exec, p_status: "ok", p_detalhe: { escopo, ...resumo, ...antigo, recusadas: [...RECUSADAS].filter(x => !x.startsWith("passado:")) } });
+    return { status: "ok", ...resumo, ...antigo };
   } catch (e) {
     const msg = await anotarErro(e);
     await rpc("studio_ig_execucao_fim", { p_id: exec, p_status: "erro", p_detalhe: { escopo, erro: msg, ...resumo } }).catch(() => {});

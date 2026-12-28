@@ -345,7 +345,7 @@ const CR_ACENTOS = {
   },
   "synapse": {
     "l": "Synapse",
-    "c": "#CEDC00",
+    "c": "#CEDC00", /* auditar: ok, cor da peça */
     "tx": "#00594F"
   },
   "ink": {
@@ -433,7 +433,7 @@ function crPintada(k, cor){
 }
 /* desenha a logo pela ALTURA e devolve a largura usada */
 function crLogo(ctx, k, x, y, alt, cor){
-  if(String(cor).toUpperCase()==='#CEDC00')cor='#FFFFFF';
+  if(String(cor).toUpperCase()==='#CEDC00')cor='#FFFFFF'; /* auditar: ok, cor da peça */
   const c = cor ? crPintada(k, cor) : crMarca[k];
   if (!c){
     if (k !== 'nro') return 0;
@@ -885,7 +885,7 @@ function crRodape(ctx, g, i, total){
 function crCredito(ctx, g, credito){
   const t = String(credito || '').trim(); if (!t) return;
   ctx.save();
-  ctx.font = crFonte(400, g.u * 14); ctx.fillStyle = g.sobreFoto ? 'rgba(232,237,235,.62)' : crRgba(g.fg, .5);
+  ctx.font = crFonte(500, g.u * 14); /* o crédito sempre saiu em 500: a página só carregava Archivo a partir daí */ ctx.fillStyle = g.sobreFoto ? 'rgba(232,237,235,.62)' : crRgba(g.fg, .5);
   ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.fillText(/^foto/i.test(t) ? t : 'Foto: ' + t, g.W - g.m * .5, g.H - g.m * .32);
@@ -1317,7 +1317,7 @@ function crLParceiro(ctx, g, c, lam){
   let x = g.alinhar === 'centro' ? (g.W - total) / 2 : g.x0;
   ctx.save();
   crRetArred(ctx, x, y, lado, lado, u * 26); ctx.fillStyle = '#00352F'; ctx.fill();
-  crTile(ctx, x + lado * .17, y + lado * .17, lado * .66, '#CEDC00');
+  crTile(ctx, x + lado * .17, y + lado * .17, lado * .66, '#CEDC00'); /* auditar: ok, cor da peça */
   ctx.font = crFonte(500, u * 44); ctx.fillStyle = g.fg2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('×', x + lado + xW / 2, y + lado / 2);
   const px = x + lado + xW;
@@ -2562,7 +2562,7 @@ function crDesenharAgora(){
   document.querySelectorAll('.cr-nav').forEach(b => b.hidden = n < 2);
   const fita = $('#cr-fita');
   if (fita.children.length !== n + 1){
-    fita.innerHTML = peca.laminas.map((l, i) => `<button class="cr-mini" onclick="crIr(${i})" aria-label="Lâmina ${i + 1}"><canvas></canvas><span>${String(i + 1).padStart(2, '0')}</span></button>`).join('')
+    fita.innerHTML = peca.laminas.map((l, i) => `<button class="cr-mini" onclick="crIr(${i})" aria-label="Lâmina ${String(i + 1).padStart(2, '0')}"><canvas></canvas><span>${String(i + 1).padStart(2, '0')}</span></button>`).join('')
       + `<button class="cr-mini cr-mais" onclick="crAddLamina()" title="Acrescentar lâmina">${ic('plus')}</button>`;
   }
   const hMini = 96, kM = hMini * (window.devicePixelRatio || 1) / T.h;

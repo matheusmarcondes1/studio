@@ -1,15 +1,15 @@
 /* ============================================================
    CASCA · o que envolve as telas do Studio
-   O menu lateral (o mesmo desenho do SOMA: recolhe para um trilho,
-   vira gaveta no celular), o roteador por hash, a busca (/ ou
+   A barra do alto e o menu (os blocos da NRO UI, como no SOMA: recolhe
+   para um trilho, vira gaveta no celular), o roteador por hash, a busca (/ ou
    Ctrl/⌘ K), o login com a conta da equipe, o tema e a abertura da
    sessão. As telas são do legado (mod-studio, mod-criador,
    mod-fotos) e dos módulos novos (src/telas/).
    ============================================================ */
 import { state, sb } from './estado';
-import { $, esc, ic, cabecalho, fechaModal, filtrarSimples, avatarFoto, estouEmAlgum, toast } from './soma.js';
+import { $, esc, cabecalho, filtrarSimples, estouEmAlgum, toast } from './soma.js';
 import { carregarModulo } from './legado';
-import { LOGO_URL, LOGO_BRANCO_URL, SOMA_URL, VERSAO } from '../config';
+import { BRAND_URL, SOMA_URL, VERSAO } from '../config';
 
 /* ---------------- papéis e permissões ----------------
    A barreira de verdade é a RLS do banco. O Studio pergunta ao banco
@@ -90,6 +90,10 @@ export async function render(rt: Rota = route()): Promise<void> {
   const main = $('#main');
   marcarMenu(rt);
   fecharMenu();
+  /* a aba do navegador diz a tela */
+  const item = ARVORE.flatMap(b => b.itens).find(i => i.r === secaoDe(rt)), sub = String(rt.sub || '').toLowerCase();
+  const nome = item?.filhos?.find(f => f.sub === sub)?.rot || (/^post-\d+$/.test(sub) ? sub.toUpperCase() : item?.rot);
+  document.title = nome ? `${nome} | Studio` : 'Studio | NeuroDynamics';
   if (!tela){
     main.innerHTML = cabecalho({ espaco: 'Studio', titulo: 'Nada neste endereço',
       lead: `<a href="#/">Voltar ao início</a>.` });
@@ -118,171 +122,137 @@ window.addEventListener('hashchange', () => {
   window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
 });
 
-/* ---------------- o menu lateral ----------------
-   O mesmo desenho do menu do SOMA (ds/neuro.css e soma-base.css): cada
-   linha com ícone; recolhido, o trilho mostra o rótulo ao passar o
-   mouse. O Studio tem poucas telas, então quase não há subitens. */
-interface Item { r?: string; rot?: string; ic?: string; divisor?: string; fora?: string;
-  filhos?: { sub: string; rot: string }[]; quando?: () => boolean }
-const ARVORE: Item[] = [
-  { r: '', rot: 'Início', ic: 'inicio' },
-  { divisor: 'Publicações' },
-  { r: 'quadro', rot: 'Quadro', ic: 'quadro' },
-  { r: 'calendario', rot: 'Calendário', ic: 'cal' },
-  { r: 'ideias', rot: 'Ideias', ic: 'lampada' },
-  { divisor: 'Criação' },
-  { r: 'criar', rot: 'Criar publicação', ic: 'plus' },
-  { r: 'modelos', rot: 'Modelos', ic: 'molde' },
-  { r: 'banco', rot: 'Banco de imagens', ic: 'galeria', filhos: [{ sub: 'galeria', rot: 'Galeria' }, { sub: 'avaliar', rot: 'Avaliação' }] },
-  { divisor: 'Desempenho' },
-  { r: 'publicados', rot: 'Publicados', ic: 'grade' },
-  { r: 'analytics', rot: 'Analytics', ic: 'grafico' },
-  { r: 'feed', rot: 'Prévia do feed', ic: 'imagem' },
-  { divisor: 'Ajustes' },
-  { r: 'config', rot: 'Configurações', ic: 'engrenagem', filhos: [
-    { sub: 'acesso', rot: 'Acesso e aprovação' }, { sub: 'contas', rot: 'Contas da equipe' },
-    { sub: 'integracoes', rot: 'Integrações' }, { sub: 'recursos', rot: 'Recursos de imagem' }] },
-  { divisor: 'NeuroDynamics' },
-  { rot: 'SOMA', ic: 'externo', fora: SOMA_URL },
-  { rot: 'Manual da marca', ic: 'marca', fora: 'https://brand.neurodynamics.dev' }
+/* ---------------- o menu ----------------
+   Os mesmos blocos do SOMA (n-trilho, n-espaco, n-filhos). Os nomes lt-*
+   são os ganchos dos testes e do legado. */
+interface Item { r: string; rot: string; ic: string; filhos?: { sub: string; rot: string }[] }
+const ARVORE: { nome?: string; itens: Item[] }[] = [
+  { itens: [{ r: '', rot: 'Início', ic: 'inicio' }] },
+  { nome: 'Publicações', itens: [
+    { r: 'quadro', rot: 'Quadro', ic: 'quadro' },
+    { r: 'calendario', rot: 'Calendário', ic: 'agenda' },
+    { r: 'ideias', rot: 'Ideias', ic: 'ideia' }] },
+  { nome: 'Criação', itens: [
+    { r: 'criar', rot: 'Criar publicação', ic: 'mais' },
+    { r: 'modelos', rot: 'Modelos', ic: 'publicacao' },
+    { r: 'banco', rot: 'Banco de imagens', ic: 'galeria', filhos: [{ sub: 'galeria', rot: 'Galeria' }, { sub: 'avaliar', rot: 'Avaliação' }] }] },
+  { nome: 'Desempenho', itens: [
+    { r: 'publicados', rot: 'Publicados', ic: 'megafone' },
+    { r: 'analytics', rot: 'Analytics', ic: 'relatorio' },
+    { r: 'interacoes', rot: 'Interações', ic: 'historico' },
+    { r: 'feed', rot: 'Prévia do feed', ic: 'grade' }] },
+  { nome: 'Ajustes', itens: [
+    { r: 'config', rot: 'Configurações', ic: 'ajustes', filhos: [
+      { sub: 'acesso', rot: 'Acesso e aprovação' }, { sub: 'contas', rot: 'Contas da equipe' },
+      { sub: 'integracoes', rot: 'Integrações' }, { sub: 'recursos', rot: 'Recursos de imagem' }] }] }
 ];
 
 export function desenharMenu(): void {
   const nav = $('#lt-nav'); if (!nav || !state.perfil) return;
-  nav.innerHTML = ARVORE.filter(it => !it.quando || it.quando()).map(it => {
-    if (it.divisor) return `<div class="lt-divisor">${esc(it.divisor)}</div>`;
-    const href = it.fora || '#/' + (it.r || '');
-    const fora = it.fora ? ' target="_blank" rel="noopener"' : '';
-    const filhos = it.filhos || [];
-    const linhas = filhos.map(f => `<a class="lt-filho" href="#/${it.r}/${esc(f.sub)}" data-sub="${esc(f.sub)}"><span class="nm">${esc(f.rot)}</span></a>`).join('');
-    return `<div class="lt-sec" data-r="${esc(it.r ?? '')}"${it.fora ? ' data-fora="1"' : ''}>
-        <div class="lt-linha">
-          <a class="lt-item${filhos.length ? ' tem-filhos' : ''}" href="${esc(href)}"${fora}>${ic(it.ic || 'inicio')}<span class="lt-rot">${esc(it.rot || '')}</span></a>
-          ${filhos.length ? `<button class="lt-seta" type="button" onclick="alternarSecao('${it.r}')"
-            aria-controls="lt-sub-${it.r}" aria-expanded="false" aria-label="Opções de ${esc(it.rot || '')}">${ic('chevron')}</button>` : ''}
-        </div>
-        <div class="lt-sub${filhos.length ? '' : ' lt-dica'}" id="lt-sub-${esc(it.r ?? 'x')}">
-          <div class="lt-voo"><a class="lt-voo-tit" href="${esc(href)}" tabindex="-1"${fora}>${esc(it.rot || '')}</a>${linhas}</div>
-        </div>
-      </div>`;
-  }).join('');
+  nav.innerHTML = ARVORE.map(b => `<div class="n-bloco"${b.nome ? ` role="group" aria-label="${esc(b.nome)}"` : ''}>${b.nome ? `<span class="n-bloco-nome" aria-hidden="true">${esc(b.nome)}</span>` : ''}${b.itens.map(it => `
+    <div class="lt-sec" data-r="${esc(it.r)}">
+      <a class="n-espaco lt-item" href="#/${esc(it.r)}" data-dica-lado="direita">${UI.ic(it.ic)}<span class="rot lt-rot">${esc(it.rot)}</span></a>
+      ${it.filhos ? `<div class="n-filhos" hidden>${it.filhos.map(f => `<a class="lt-filho" href="#/${it.r}/${esc(f.sub)}" data-sub="${esc(f.sub)}">${esc(f.rot)}</a>`).join('')}</div>` : ''}
+    </div>`).join('')}</div>`).join('');
   marcarMenu();
 }
-
-const menuLat = { abertas: new Set<string>(), fechadas: new Set<string>(), secao: null as string | null };
 export function marcarMenu(rt: Rota = route()): void {
-  const atualSec = secaoDe(rt);
-  if (atualSec !== menuLat.secao){ menuLat.fechadas.clear(); menuLat.secao = atualSec; }
+  const atual = secaoDe(rt), fino = !!$('#app')?.classList.contains('fino') && !MQ_MOVEL.matches;
   document.querySelectorAll<HTMLElement>('#lt-nav .lt-sec').forEach(sec => {
-    if (sec.dataset.fora) return;
-    const k = sec.dataset.r || '';
-    const ativa = k === atualSec;
-    const filhos = [...sec.querySelectorAll<HTMLAnchorElement>('.lt-filho')];
-    const aberta = filhos.length > 0 && ((ativa && !menuLat.fechadas.has(k)) || menuLat.abertas.has(k));
-    sec.classList.toggle('ativa', ativa);
-    sec.classList.toggle('aberta', aberta);
-    sec.querySelector('.lt-seta')?.setAttribute('aria-expanded', String(aberta));
-    const sub = String(rt.sub || (filhos[0]?.dataset.sub ?? '')).toLowerCase();
-    const atual = ativa ? filhos.find(a => a.dataset.sub === sub) : null;
-    filhos.forEach(a => a === atual ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-    const item = sec.querySelector('.lt-item');
-    if (ativa && !filhos.length) item?.setAttribute('aria-current', 'page');
-    else item?.removeAttribute('aria-current');
+    const aberto = sec.dataset.r === atual, item = sec.querySelector<HTMLElement>('.lt-item')!, caixa = sec.querySelector<HTMLElement>('.n-filhos');
+    const filhos = [...sec.querySelectorAll<HTMLElement>('.lt-filho')], sub = String(rt.sub || (filhos[0]?.dataset.sub ?? '')).toLowerCase();
+    const filho = aberto ? filhos.find(a => a.dataset.sub === sub) : undefined;
+    if (caixa) caixa.hidden = !aberto;
+    filhos.forEach(a => a === filho ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    item.classList.toggle('aberto', aberto);
+    if (aberto && (!filho || fino)) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
+    /* fino, o nome vem na dica e no rótulo para o leitor de tela */
+    const nome = item.querySelector('.rot')!.textContent || '';
+    if (fino){ item.dataset.dica = nome; item.setAttribute('aria-label', nome); } else { delete item.dataset.dica; item.removeAttribute('aria-label'); }
   });
-  const marca = $('#lt-marca');
-  if (marca) atualSec === '' ? marca.setAttribute('aria-current', 'page') : marca.removeAttribute('aria-current');
-}
-export function alternarSecao(k: string): void {
-  const sec = document.querySelector(`#lt-nav .lt-sec[data-r="${k}"]`); if (!sec) return;
-  if (sec.classList.contains('aberta')){
-    menuLat.abertas.delete(k);
-    if (sec.classList.contains('ativa')) menuLat.fechadas.add(k);
-  } else { menuLat.abertas.add(k); menuLat.fechadas.delete(k); }
-  marcarMenu();
 }
 
-/* recolher e a gaveta do celular, como no SOMA */
+/* quantas peças esperam a pessoa, ao lado do nome da tela */
+export function contarNoMenu(r: string, n: number, oque: string): void {
+  const a = document.querySelector<HTMLElement>(`#lt-nav .lt-sec[data-r="${r}"] .lt-item`); if (!a) return;
+  a.querySelector('.n-n')?.remove();
+  if (n) a.insertAdjacentHTML('beforeend', `<span class="n-n" title="${esc(oque)}">${n}<span class="sr"> ${esc(oque)}</span></span>`);
+}
+
+/* largo ou fino é escolha de cada pessoa e fica no navegador; no celular, gaveta */
 const CHAVE_MENU = 'nd.menu';
 const MQ_MOVEL = window.matchMedia('(max-width:900px)');
-let tMenuLateral = 0;
 function menuComecaRecolhido(): boolean {
   try { const v = localStorage.getItem(CHAVE_MENU); if (v) return v === 'recolhido'; } catch (e){ /* privado */ }
-  return window.innerWidth < 1280;
+  return window.innerWidth < 1180 && window.innerWidth > 900;
 }
 export function alternarLateral(recolher?: boolean): void {
-  const escolha = typeof recolher !== 'boolean';
-  const rec = escolha ? !document.body.classList.contains('lt-recolhida') : recolher;
-  if (escolha) document.body.classList.add('lt-animando');
-  document.body.classList.toggle('lt-recolhida', rec);
+  const app = $('#app') as HTMLElement, escolha = typeof recolher !== 'boolean';
+  const rec = escolha ? !app.classList.contains('fino') : recolher;
+  app.classList.toggle('fino', rec);
   if (escolha) try { localStorage.setItem(CHAVE_MENU, rec ? 'recolhido' : 'aberto'); } catch (e){ /* privado */ }
-  const b = $('#lt-recolher');
-  if (b){ b.setAttribute('aria-expanded', String(!rec));
-    b.setAttribute('aria-label', rec ? 'Expandir o menu' : 'Recolher o menu');
-    b.title = rec ? 'Expandir o menu' : 'Recolher o menu'; }
-  clearTimeout(tMenuLateral);
-  tMenuLateral = window.setTimeout(() => {
-    document.body.classList.remove('lt-animando');
-    window.dispatchEvent(new Event('resize'));
-  }, 260);
+  const b = $('#lt-recolher') as HTMLElement, nome = rec ? 'Abrir o menu' : 'Recolher o menu';
+  b.setAttribute('aria-expanded', String(!rec)); b.setAttribute('aria-label', nome); b.dataset.dica = nome;
+  marcarMenu();
+  window.setTimeout(() => window.dispatchEvent(new Event('resize')), 260); // o quadro e o criador se medem pela janela
 }
 function sincronizarGaveta(): void {
-  const hd = $('#hd') as HTMLElement | null; if (!hd) return;
-  hd.inert = MQ_MOVEL.matches && !document.body.classList.contains('menu-open');
+  const hd = $('#hd') as HTMLElement | null; if (hd) hd.inert = MQ_MOVEL.matches && !document.body.classList.contains('menu-open');
 }
-export function alternarGaveta(): void {
-  const aberta = document.body.classList.toggle('menu-open');
+function gaveta(aberta: boolean): void {
+  document.body.classList.toggle('menu-open', aberta); $('#app')?.classList.toggle('gaveta', aberta);
   const b = $('#burger');
-  b?.setAttribute('aria-expanded', String(aberta));
-  b?.setAttribute('aria-label', aberta ? 'Fechar o menu' : 'Abrir o menu');
+  b?.setAttribute('aria-expanded', String(aberta)); b?.setAttribute('aria-label', aberta ? 'Fechar o menu' : 'Abrir o menu');
   sincronizarGaveta();
 }
-export function fecharMenu(): void {
-  document.body.classList.remove('menu-open');
-  const b = $('#burger');
-  b?.setAttribute('aria-expanded', 'false'); b?.setAttribute('aria-label', 'Abrir o menu');
-  sincronizarGaveta();
-}
-MQ_MOVEL.addEventListener('change', () => { fecharMenu(); sincronizarGaveta(); });
+export function alternarGaveta(): void { gaveta(!document.body.classList.contains('menu-open')); }
+export function fecharMenu(): void { gaveta(false); }
+MQ_MOVEL.addEventListener('change', fecharMenu);
 
-/* ---------------- tema ---------------- */
-const CHAVE_TEMA = 'nd.tema';
+/* ---------------- plataformas, conta e aparência ---------------- */
+export function abrirPlataformas(bt: HTMLElement): void {
+  NRO.menu(bt, [{ titulo: 'Plataformas' },
+    { texto: 'Studio', detalhe: 'Publicações e banco de imagens', marcado: true, fazer: () => { location.hash = '#/'; } },
+    { texto: 'SOMA', detalhe: 'Pessoas, acessos e solicitações', href: SOMA_URL, fora: true },
+    { texto: 'Projects', detalhe: 'Gestão de projetos', href: 'https://projects.neurodynamics.dev', fora: true },
+    { texto: 'Brand', detalhe: 'Manual e peças da marca', href: BRAND_URL, fora: true }], { rotulo: 'Plataformas da NeuroDynamics' });
+}
+export function abrirConta(bt: HTMLElement): void {
+  const eu = state.membros.find(m => m.registro === state.perfil?.registro);
+  NRO.menu(bt, [
+    { eu: { nome: $('#u-nome').textContent || '', foto_url: eu?.foto_url }, detalhe: state.perfil?.email || '', seloHtml: `<span class="n-tag">${esc($('#u-papel').textContent || '')}</span>` }, '-',
+    { linha: 'Aparência', opcoes: [['claro', 'Claro'], ['escuro', 'Escuro'], ['sistema', 'Auto']], valor: NRO.temaEscolhido(), aoMudar: aplicarTema }, '-',
+    { texto: 'Notas de versão', icone: 'historico', href: '#/versoes' },
+    { texto: 'Sair', icone: 'sair', fazer: () => sair() }], { rotulo: 'Sua conta' });
+}
 export const temaAtual = () => document.documentElement.dataset.tema === 'claro' ? 'claro' : 'escuro';
-export function aplicarTema(t: 'claro' | 'escuro'): void {
-  document.querySelectorAll<HTMLImageElement>('#logo-login,.lt-imagotipo').forEach(img => img.src = t === 'claro' ? LOGO_URL : LOGO_BRANCO_URL);
-  document.querySelectorAll<HTMLImageElement>('.lt-simbolo').forEach(img => img.src = 'https://brand.neurodynamics.dev/assets/icon-square-solid-' + (t === 'claro' ? 'black' : 'white') + '.png');
-  if (t === 'claro') document.documentElement.dataset.tema = 'claro';
-  else delete document.documentElement.dataset.tema;
-  const outro = t === 'claro' ? 'escuro' : 'claro';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'claro' ? '#E8EDEB' : '#050807'); // auditar: ok, theme-color exige valor literal
-  const b = $('#lt-tema');
-  if (b){ b.setAttribute('aria-label', `Usar o tema ${outro}`); b.title = `Tema ${outro}`; }
-  const v = $('#lt-tema-voo .nm'); if (v) v.textContent = `Tema ${outro}`;
+export function aplicarTema(t?: string): void { if (t) NRO.tema(t); else NRO.aplicarTema(); vestirTema(); }
+export function alternarTema(): void { aplicarTema(temaAtual() === 'claro' ? 'escuro' : 'claro'); }
+function vestirTema(): void {
+  const escuro = temaAtual() === 'escuro', b = $('#lt-tema') as HTMLElement | null, nome = `Mudar para o tema ${escuro ? 'claro' : 'escuro'}`;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--fundo').trim());
+  if (b){ b.innerHTML = UI.ic(escuro ? 'sol' : 'lua'); b.setAttribute('aria-label', nome); b.dataset.dica = nome; }
 }
-export function alternarTema(): void {
-  const t = temaAtual() === 'claro' ? 'escuro' : 'claro';
-  aplicarTema(t);
-  try { localStorage.setItem(CHAVE_TEMA, t); } catch (e){ /* privado */ }
-}
+document.addEventListener('nro:tema', vestirTema);
 
 /* ---------------- a busca (/ ou Ctrl/⌘ K) ---------------- */
-interface ItemBusca { titulo: string; sub?: string; codigo?: string; href?: string; acao?: () => void }
+interface ItemBusca { titulo: string; sub?: string; codigo?: string; href?: string; ic?: string; acao?: () => void }
 interface FonteBusca { fonte: string; rotulo?: string; buscar: (t: string) => ItemBusca[] }
 const FONTES_BUSCA: FonteBusca[] = [];
 export function registrarBusca(f: FonteBusca): void {
   const ix = FONTES_BUSCA.findIndex(x => x.fonte === f.fonte);
   if (ix >= 0) FONTES_BUSCA[ix] = f; else FONTES_BUSCA.push(f);
 }
-const acoesDaCasca = (): ItemBusca[] => ARVORE.filter(it => it.rot && !it.divisor && !it.fora)
-  .map(it => ({ titulo: it.rot as string, sub: 'Tela do Studio', href: '#/' + (it.r || '') }))
-  .concat([{ titulo: 'Notas de versão do Studio', sub: 'O que mudou em cada versão', href: '#/versoes' }]);
+const acoesDaCasca = (): ItemBusca[] => ARVORE.flatMap(b => b.itens.map(it => ({ titulo: it.rot, sub: b.nome, href: '#/' + it.r, ic: it.ic } as ItemBusca)))
+  .concat([{ titulo: 'Notas de versão', href: '#/versoes', ic: 'historico' }]);
 let plSel = 0, plItens: ItemBusca[] = [];
+const paleta = () => $('#paleta') as HTMLDialogElement;
 export function abrirPaleta(): void {
-  const p = $('#paleta'); if (!p) return;
-  p.hidden = false;
+  fecharMenu(); if (!paleta().open) paleta().showModal();
   const q = $('#pl-q') as HTMLInputElement; q.value = ''; q.focus();
   buscarNaPaleta();
 }
-export function fecharPaleta(): void { const p = $('#paleta'); if (p) p.hidden = true; }
+export function fecharPaleta(): void { if (paleta()?.open) paleta().close(); }
 export function buscarNaPaleta(): void {
   const termo = ($('#pl-q') as HTMLInputElement).value.trim();
   const grupos: { rotulo: string; itens: ItemBusca[] }[] = [];
@@ -294,30 +264,24 @@ export function buscarNaPaleta(): void {
     try { itens = f.buscar(termo) || []; } catch (e){ console.error('busca em ' + f.fonte, e); }
     if (itens.length) grupos.push({ rotulo: f.rotulo || f.fonte, itens: itens.slice(0, 8) });
   }
-  plItens = grupos.flatMap(g => g.itens);
-  plSel = 0;
+  plItens = grupos.flatMap(g => g.itens); plSel = 0;
   const el = $('#pl-res');
-  if (!plItens.length){
-    el.innerHTML = `<div class="pl-vazio">${termo ? 'Nada encontrado para <b>' + esc(termo) + '</b>.' : 'Digite para buscar telas e publicações.'}</div>`;
-    return;
-  }
+  if (!plItens.length){ el.innerHTML = UI.vazio({ titulo: `Nenhum resultado para “${termo}”.` }); return; }
   let i = 0;
-  el.innerHTML = grupos.map(g => `<div class="pl-grp">${esc(g.rotulo)}</div>` + g.itens.map(it => {
-    const ix = i++;
-    return `<button class="pl-item${ix === 0 ? ' sel' : ''}" data-ix="${ix}" onclick="abrirDaPaleta(${ix})">
-      ${it.codigo ? `<span class="cod">${esc(it.codigo)}</span>` : ''}
-      <span class="tx"><span class="tt">${esc(it.titulo)}</span>${it.sub ? `<span class="sb">${esc(it.sub)}</span>` : ''}</span></button>`;
-  }).join('')).join('');
+  el.innerHTML = grupos.map(g => `<div role="group" aria-label="${esc(g.rotulo)}"><p class="grupo" aria-hidden="true">${esc(g.rotulo)}</p>${g.itens.map(it => {
+    const ix = i++, sub = [it.codigo, it.sub].filter(Boolean).join(', ');
+    return `<div role="option" id="pl-o${ix}" class="pl-item" onclick="abrirDaPaleta(${ix})">${UI.ic(it.ic || 'publicacao')}<span><b>${esc(it.titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="faz">Abrir</span></div>`;
+  }).join('')}</div>`).join('');
+  marcarPaleta();
 }
 function marcarPaleta(): void {
-  document.querySelectorAll('#pl-res .pl-item').forEach((b, k) => b.classList.toggle('sel', k === plSel));
-  document.querySelector('#pl-res .pl-item.sel')?.scrollIntoView({ block: 'nearest' });
+  document.querySelectorAll('#pl-res .pl-item').forEach((b, k) => { b.setAttribute('aria-selected', String(k === plSel)); if (k === plSel) b.scrollIntoView({ block: 'nearest' }); });
+  $('#pl-q')?.setAttribute('aria-activedescendant', 'pl-o' + plSel);
 }
 export function teclaPaleta(e: KeyboardEvent): void {
   if (e.key === 'ArrowDown'){ e.preventDefault(); plSel = Math.min(plSel + 1, plItens.length - 1); marcarPaleta(); }
   else if (e.key === 'ArrowUp'){ e.preventDefault(); plSel = Math.max(plSel - 1, 0); marcarPaleta(); }
   else if (e.key === 'Enter'){ e.preventDefault(); abrirDaPaleta(plSel); }
-  else if (e.key === 'Escape'){ e.preventDefault(); fecharPaleta(); }
 }
 export function abrirDaPaleta(ix: number): void {
   const it = plItens[ix]; if (!it) return;
@@ -331,7 +295,7 @@ document.addEventListener('keydown', e => {
     const botao = modo?.querySelector<HTMLButtonElement>('.lg-go');
     if (botao && !botao.disabled) botao.click();
   }
-  if (e.key === 'Escape'){ fechaModal(); fecharMenu(); fecharPaleta(); }
+  if (e.key === 'Escape') fecharMenu();
   if (!state.perfil) return;
   const alvo = e.target as HTMLElement;
   const digitando = /^(INPUT|TEXTAREA|SELECT)$/.test(alvo?.tagName) || alvo?.isContentEditable;
@@ -392,7 +356,7 @@ export async function sair(): Promise<void> {
 
 /* ---------------- a sessão ---------------- */
 function mostrarCasca(sim: boolean): void {
-  ['#hd', '#topo-m', '#main'].forEach(s => { const e = $(s) as HTMLElement | null; if (e) e.hidden = !sim; });
+  ['#app', '#hd', '#main'].forEach(s => { const e = $(s) as HTMLElement | null; if (e) e.hidden = !sim; });
   sincronizarGaveta();
 }
 function telaSemAcesso(titulo: string, texto: string): void {
@@ -440,18 +404,15 @@ function montarCasca(): void {
   const eu = state.membros.find(x => x.registro === state.perfil?.registro);
   const nome = eu?.nome || state.perfil?.nome || state.perfil?.email || 'Você';
   $('#u-nome').textContent = nome;
-  $('#u-nome-voo').textContent = nome;
   $('#u-papel').textContent = state.pode.aprovar ? 'Aprova publicações' : 'Comunicação';
-  $('#lt-avatar').innerHTML = avatarFoto(eu || { nome, registro: null }, 28, 11);
+  $('#lt-avatar').innerHTML = UI.retrato(eu || { nome });
   $('#lt-versao').textContent = 'Studio ' + VERSAO;
   desenharMenu();
 }
 
 export async function boot(): Promise<void> {
-  aplicarTema(temaAtual());
+  aplicarTema();
   alternarLateral(menuComecaRecolhido());
-  const logo = $('#logo-login') as HTMLImageElement | null;
-  if (logo) logo.src = temaAtual() === 'claro' ? LOGO_URL : LOGO_BRANCO_URL;
   recuperandoSenha = location.hash.includes('type=recovery');
   sb.auth.onAuthStateChange((ev) => {
     if (ev === 'PASSWORD_RECOVERY'){ recuperandoSenha = true; ($('#v-login') as HTMLElement).hidden = false; lgModo('novasenha'); }

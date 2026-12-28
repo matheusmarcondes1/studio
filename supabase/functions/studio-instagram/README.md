@@ -30,7 +30,7 @@ A 1.1.0 agenda no `pg_cron` (quando ele está ligado):
 
 | Tarefa | Quando | O quê |
 |---|---|---|
-| `studio-ig-diario` | 6h10 de Brasília | ontem e anteontem, os totais de 7, 14 e 30 dias, os posts dos últimos 30 dias e, às segundas, o público |
+| `studio-ig-diario` | 6h10 de Brasília | ontem e anteontem, os totais de 7, 14 e 30 dias, os posts dos últimos 30 dias e, às segundas, o público. Desde a 1.10.0, no fim, um lote do passado |
 | `studio-ig-recentes` | de hora em hora, aos 25 min | os posts das últimas 48 horas e os stories no ar |
 | `studio-ig-token` | segunda, 5h40 | renova o token de 60 dias (login do Instagram) |
 | `studio-ig-publicar` (1.2.0) | a cada 5 minutos | publica as aprovadas com a hora vencida |
@@ -38,6 +38,45 @@ A 1.1.0 agenda no `pg_cron` (quando ele está ligado):
 ```sql
 select jobname, schedule, active from cron.job where jobname like 'studio-ig-%';
 select acao, origem, inicio, status, detalhe from studio_ig_execucoes order by inicio desc limit 10;
+```
+
+## O passado (1.10.0)
+
+A meta de cada indicador é a mediana do histórico dele, e a primeira coleta só
+traz 30 dias. A execução diária do relógio termina com um lote do passado, e
+guarda em `studio_integracoes.historico_*` até onde chegou:
+
+1. **Os buracos**: dias em que a coleta não rodou, dentro dos últimos 90.
+2. **Os dias mais antigos** que o primeiro lido, 30 por execução, cada um com os
+   totais de 7, 14 e 30 dias que terminam nele. Acaba depois de 5 dias seguidos
+   sem resposta (`historico_fim`).
+3. **Os posts mais antigos**, 50 por execução, cada um com as métricas de hoje,
+   até 2 anos (`historico_posts_fim`).
+
+O lote para em 45 segundos ou quando a Meta pede uma pausa (limite de chamadas),
+e a execução do dia seguinte continua dali. **Atualizar**, na tela, não busca o
+passado. Sem a migração `db/studio-1.10.0_tendencias.sql`, a coleta é a de antes.
+
+Até onde os dados voltam, segundo a documentação da Meta (conferida em dezembro
+de 2026):
+
+| O quê | Guardado por | Onde está escrito |
+|---|---|---|
+| Métricas da conta (alcance, visualizações, contas engajadas, interações…) | 90 dias | Instagram Platform › Insights |
+| `follower_count` | 30 dias, sem o de hoje; só com 100 seguidores ou mais | IG User › Insights |
+| `follows_and_unfollows` | 90 dias; só com 100 seguidores ou mais | IG User › Insights |
+| Métricas dos posts | 2 anos, com até 48 horas de atraso | Instagram Platform › Insights |
+| Chamadas em 24 horas | 4.800 × as impressões da conta no período | Rate limits |
+
+Ou seja, conectando hoje, a conta começa com 90 dias de histórico, e os 12 meses
+se completam com o uso. Os posts já chegam com até 2 anos. O total de uma janela
+(alcance e contas engajadas não se somam por dia) só é pedido quando ela cabe
+inteira nos 90 dias: além deles, voltaria menor do que foi.
+
+```sql
+select historico_desde, historico_fim, historico_posts_desde, historico_posts_fim from studio_integracoes;
+-- para buscar de novo desde o começo:
+update studio_integracoes set historico_desde = null, historico_fim = null, historico_posts_desde = null, historico_posts_fim = null;
 ```
 
 ## Testar
